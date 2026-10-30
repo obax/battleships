@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-water: #dbeafe;
+  --color-water-hover: #bfdbfe;
+  --color-ship: #64748b;
+  --color-hit: #ef4444;
+  --color-sunk: #7f1d1d;
+  --color-miss: #94a3b8;
+  --color-preview: #86efac;
+  --color-preview-bad: #fda4af;
+  --color-focus: #f59e0b;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

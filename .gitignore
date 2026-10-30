@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*
+
+# Local SQLite database
+server/data/*.db
+server/data/*.db-*
+
+# Editors
+.idea
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
