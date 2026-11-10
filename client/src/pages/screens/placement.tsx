@@ -1,16 +1,16 @@
+import type { GameResponse } from '@battleships/shared/api'
 import {
   coordKey,
   placementProblem,
   randomPlacements,
   shipCells,
-} from '@server/game/board'
+} from '@battleships/shared/board'
 import type {
   Coord,
   Orientation,
   PlacedShip,
   Placement,
-} from '@server/game/types'
-import type { GameResponse } from '@server/game/view'
+} from '@battleships/shared/types'
 import { useEffect, useState } from 'react'
 import { Board, type CellView } from '../../components/board'
 import { Banner, Button, Panel } from '../../components/ui'

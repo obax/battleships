@@ -1,20 +1,9 @@
-import type { GameState, PlayerIndex } from './types'
-
-export interface PlayerStats {
-  shots: number
-  hits: number
-  /** Hits divided by shots, 0 when no shots have been fired. */
-  accuracy: number
-  shipsSunk: number
-}
-
-export interface GameStats {
-  players: [PlayerStats, PlayerStats]
-  /** Completed turns so far. */
-  turns: number
-  /** Milliseconds from the first shot being possible to now or the end. */
-  durationMs: number
-}
+import type {
+  GameStats,
+  PlayerIndex,
+  PlayerStats,
+} from '@battleships/shared/types'
+import type { GameState } from './types'
 
 function playerStats(state: GameState, player: PlayerIndex): PlayerStats {
   const shots = state.players[player].shots

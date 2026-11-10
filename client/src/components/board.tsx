@@ -1,5 +1,5 @@
-import { formatCoord } from '@server/game/board'
-import type { Coord } from '@server/game/types'
+import { formatCoord } from '@battleships/shared/board'
+import type { Coord } from '@battleships/shared/types'
 
 export type CellKind =
   | 'water'

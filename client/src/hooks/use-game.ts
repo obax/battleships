@@ -1,5 +1,5 @@
-import type { Coord, Placement } from '@server/game/types'
-import type { GameResponse } from '@server/game/view'
+import type { GameResponse } from '@battleships/shared/api'
+import type { Coord, Placement } from '@battleships/shared/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 

@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { GameState, SeriesTally } from './game/types'
+import type { SeriesTally } from '@battleships/shared/types'
+import type { GameState } from './game/types'
 
 /**
  * SQLite persistence. Each game is a versioned JSON blob plus a few columns

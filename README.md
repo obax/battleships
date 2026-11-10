@@ -197,13 +197,13 @@ Add dependencies to the relevant workspace, for example
 
 These describe the existing two-player API. Adapt them as needed for multiplayer.
 
-| Method | Path | Body | Behaviour |
-| --- | --- | --- | --- |
-| POST | `/api/games` | None | Creates a game and returns two player links and a development link |
-| GET | `/api/games/:id` | None | Returns the caller's view; the first request also joins that player |
-| POST | `/api/games/:id/place` | `{ placements: [...] }` | Confirms the caller's fleet |
-| POST | `/api/games/:id/fire` | `{ row, col }` | Fires at the other player's board |
-| POST | `/api/games/:id/rematch` | None | Creates or returns the next game in the series after a game finishes |
+| Method | Path                     | Body                    | Behaviour                                                            |
+| ------ | ------------------------ | ----------------------- | -------------------------------------------------------------------- |
+| POST   | `/api/games`             | None                    | Creates a game and returns two player links and a development link   |
+| GET    | `/api/games/:id`         | None                    | Returns the caller's view; the first request also joins that player  |
+| POST   | `/api/games/:id/place`   | `{ placements: [...] }` | Confirms the caller's fleet                                          |
+| POST   | `/api/games/:id/fire`    | `{ row, col }`          | Fires at the other player's board                                    |
+| POST   | `/api/games/:id/rematch` | None                    | Creates or returns the next game in the series after a game finishes |
 
 All endpoints for an existing game require `?p=<token>`. Player links use
 `/g/:id?p=<token>`. API errors have the shape `{ error: { code, message } }`.
@@ -240,14 +240,14 @@ trade-offs, and any remaining limitations.
 Each player has a **10×10 board**, with columns A–J and rows 1–10, and the
 following fleet:
 
-| Ship | Cells |
-| --- | --- |
-| Carrier | 5 |
-| Battleship | 4 |
-| Cruiser | 3 |
-| Submarine | 3 |
-| Destroyer | 2 |
-| **Total** | **17** |
+| Ship       | Cells  |
+| ---------- | ------ |
+| Carrier    | 5      |
+| Battleship | 4      |
+| Cruiser    | 3      |
+| Submarine  | 3      |
+| Destroyer  | 2      |
+| **Total**  | **17** |
 
 Ships can be placed horizontally or vertically. They must fit entirely on
 the board and cannot overlap; touching ships are allowed.

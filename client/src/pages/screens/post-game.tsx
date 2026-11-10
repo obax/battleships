@@ -1,4 +1,4 @@
-import type { GameResponse } from '@server/game/view'
+import type { GameResponse } from '@battleships/shared/api'
 import { Banner, Button, Panel } from '../../components/ui'
 import { duration, percent, playerName } from '../../lib/format'
 

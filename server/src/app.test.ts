@@ -1,8 +1,12 @@
+import type {
+  CreateGameResponse,
+  GameResponse,
+  RematchResponse,
+} from '@battleships/shared/api'
+import type { Coord } from '@battleships/shared/types'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type CreateGameResponse, createApp, type RematchResponse } from './app'
+import { createApp } from './app'
 import { ROW_FLEET } from './game/test-fixtures'
-import type { Coord } from './game/types'
-import type { GameResponse } from './game/view'
 import { openStore } from './store'
 
 let app: ReturnType<typeof createApp>
@@ -100,6 +104,20 @@ describe('placing', () => {
     const res = await post(game.id, a, 'place', { placements: offBoard })
     expect(res.status).toBe(400)
     expect(res.body.error.code).toBe('out_of_bounds')
+  })
+
+  it('returns 400 with an overlap code when ships share a square', async () => {
+    const game = await createGame()
+    const [a, b] = game.players.map((p) => p.token)
+    await get(game.id, a)
+    await get(game.id, b)
+    const overlapping = ROW_FLEET.map((p) => ({ ...p, row: 0 }))
+    const res = await post(game.id, a, 'place', { placements: overlapping })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toEqual({
+      code: 'overlap',
+      message: 'Battleship would overlap another ship at A1',
+    })
   })
 
   it('rejects a malformed body', async () => {

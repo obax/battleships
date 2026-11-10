@@ -1,29 +1,23 @@
 import { randomBytes } from 'node:crypto'
+import type {
+  CreateGameResponse,
+  GameResponse,
+  RematchResponse,
+} from '@battleships/shared/api'
+import { GameError, type GameErrorCode } from '@battleships/shared/errors'
+import type { Placement, PlayerIndex } from '@battleships/shared/types'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
-import { GameError, type GameErrorCode } from './game/errors'
 import { applyEvent, createGame, opponentOf } from './game/game'
-import type { GameState, Placement, PlayerIndex } from './game/types'
-import { type GameResponse, viewFor } from './game/view'
+import type { GameState } from './game/types'
+import { viewFor } from './game/view'
 import type { Store } from './store'
 
 export interface AppDeps {
   store: Store
   now?: () => number
   newId?: (bytes?: number) => string
-}
-
-export interface CreateGameResponse {
-  id: string
-  players: [{ token: string; path: string }, { token: string; path: string }]
-  /** One page showing both players' views, for playing against yourself. */
-  devPath: string
-}
-
-export interface RematchResponse {
-  id: string
-  path: string
 }
 
 const placeBody = z.object({

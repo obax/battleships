@@ -1,23 +1,23 @@
-import { buildFleet, coordKey, formatCoord, inBounds, shipAt } from './board'
-import { GameError } from './errors'
 import {
-  BOARD_SIZE,
+  buildFleet,
+  coordKey,
+  formatCoord,
+  inBounds,
+  isSunk,
+  shipAt,
+} from '@battleships/shared/board'
+import { GameError } from '@battleships/shared/errors'
+import {
   type Coord,
+  DEFAULT_CONFIG,
   type GameConfig,
-  type GameState,
   type Phase,
   type PlacedShip,
   type Placement,
   type PlayerIndex,
   type Shot,
-  STANDARD_FLEET,
-} from './types'
-
-export const DEFAULT_CONFIG: GameConfig = {
-  boardSize: BOARD_SIZE,
-  fleet: STANDARD_FLEET,
-  turnRule: 'alternate',
-}
+} from '@battleships/shared/types'
+import type { GameState } from './types'
 
 export interface CreateGameParams {
   id: string
@@ -176,18 +176,4 @@ function fire(
     state.turn += 1
   }
   return state
-}
-
-export function isSunk(ship: PlacedShip, shots: readonly Shot[]): boolean {
-  const hits = new Set(
-    shots.filter((s) => s.result === 'hit').map((s) => coordKey(s)),
-  )
-  return ship.cells.every((c) => hits.has(coordKey(c)))
-}
-
-export function sunkShips(
-  fleet: readonly PlacedShip[],
-  shots: readonly Shot[],
-): PlacedShip[] {
-  return fleet.filter((ship) => isSunk(ship, shots))
 }

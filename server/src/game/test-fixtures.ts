@@ -1,5 +1,11 @@
-import { applyEvent, createGame, DEFAULT_CONFIG } from './game'
-import type { GameConfig, GameState, Placement, PlayerIndex } from './types'
+import {
+  DEFAULT_CONFIG,
+  type GameConfig,
+  type Placement,
+  type PlayerIndex,
+} from '@battleships/shared/types'
+import { applyEvent, createGame } from './game'
+import type { GameState } from './types'
 
 /**
  * A readable fleet: each ship on its own row, bow at column 0.

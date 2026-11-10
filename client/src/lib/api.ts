@@ -1,6 +1,9 @@
-import type { CreateGameResponse, RematchResponse } from '@server/app'
-import type { Coord, Placement } from '@server/game/types'
-import type { GameResponse } from '@server/game/view'
+import type {
+  CreateGameResponse,
+  GameResponse,
+  RematchResponse,
+} from '@battleships/shared/api'
+import type { Coord, Placement } from '@battleships/shared/types'
 
 export class ApiError extends Error {
   constructor(

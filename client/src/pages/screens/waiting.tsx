@@ -1,4 +1,4 @@
-import type { GameResponse } from '@server/game/view'
+import type { GameResponse } from '@battleships/shared/api'
 import { CopyLink } from '../../components/copy-link'
 import { Banner, Panel } from '../../components/ui'
 

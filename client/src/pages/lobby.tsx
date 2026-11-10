@@ -1,4 +1,4 @@
-import type { CreateGameResponse } from '@server/app'
+import type { CreateGameResponse } from '@battleships/shared/api'
 import { useState } from 'react'
 import { CopyLink } from '../components/copy-link'
 import { Button, Panel } from '../components/ui'

@@ -1,5 +1,5 @@
+import { GameError } from '@battleships/shared/errors'
 import { describe, expect, it } from 'vitest'
-import { GameError } from './errors'
 import { applyEvent } from './game'
 import {
   fireAt,

@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest'
 import {
   buildFleet,
   formatCoord,
   placementProblem,
   randomPlacements,
   shipCells,
-} from './board'
-import { GameError } from './errors'
-import { DEFAULT_CONFIG } from './game'
+} from '@battleships/shared/board'
+import { GameError } from '@battleships/shared/errors'
+import { DEFAULT_CONFIG } from '@battleships/shared/types'
+import { describe, expect, it } from 'vitest'
 import { ROW_FLEET } from './test-fixtures'
 
 describe('formatCoord', () => {
@@ -48,7 +48,10 @@ describe('placementProblem', () => {
       { ship: 'Carrier', row: 0, col: 6, orientation: 'horizontal' },
       DEFAULT_CONFIG,
     )
-    expect(problem).toMatch(/does not fit/)
+    expect(problem).toEqual({
+      code: 'out_of_bounds',
+      message: 'Carrier does not fit on the board there',
+    })
   })
 
   it('rejects overlap but allows ships to touch', () => {
@@ -61,7 +64,10 @@ describe('placementProblem', () => {
       { ship: 'Cruiser', row: 4, col: 6, orientation: 'vertical' },
       DEFAULT_CONFIG,
     )
-    expect(overlapping).toMatch(/overlap another ship at F7/)
+    expect(overlapping).toEqual({
+      code: 'overlap',
+      message: 'Cruiser would overlap another ship at F7',
+    })
 
     const touching = placementProblem(
       existing,

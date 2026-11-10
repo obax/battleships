@@ -1,7 +1,6 @@
-import { coordKey, formatCoord } from '@server/game/board'
-import { isSunk } from '@server/game/game'
-import type { Coord, PlacedShip, Shot } from '@server/game/types'
-import type { GameResponse } from '@server/game/view'
+import type { GameResponse } from '@battleships/shared/api'
+import { coordKey, formatCoord, isSunk } from '@battleships/shared/board'
+import type { Coord, PlacedShip, Shot } from '@battleships/shared/types'
 import { Board, type CellView } from '../../components/board'
 import { Banner, Panel } from '../../components/ui'
 
