@@ -38,11 +38,17 @@ make along the way.**
 You're welcome to use coding agents such as Cursor, Copilot, Claude Code, or
 Codex as much or as little as you like.
 
-We want to see that you are in control of the implementation:
+**The product and technical thinking should be yours.** Use agents to help
+explore ideas and write code, while staying responsible for deciding what to
+build, how it should work, and why. Don't outsource that judgment to an agent.
 
-- Understand the code being written and be able to talk through it.
-- Make the high-level decisions about architecture and approach.
-- Be prepared to explain the structure of the code and the trade-offs you made.
+- Lead the product decisions: what makes the game fun, what to prioritise, and
+  how the player experience should work.
+- Own the technical approach and architecture, and critically evaluate agent
+  suggestions.
+- Review and understand the code being written, and be able to talk through it.
+- Be prepared to explain your product and technical trade-offs and the reasoning
+  behind them.
 
 ## Requirements
 
