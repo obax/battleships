@@ -6,9 +6,11 @@ import {
   shipCells,
 } from '@battleships/shared/board'
 import { GameError } from '@battleships/shared/errors'
-import { DEFAULT_CONFIG } from '@battleships/shared/types'
+import { GAME_MODES } from '@battleships/shared/types'
 import { describe, expect, it } from 'vitest'
-import { ROW_FLEET } from './test-fixtures'
+import { CLASSIC_ROW_FLEET } from './test-fixtures'
+
+const CLASSIC = GAME_MODES.classic
 
 describe('formatCoord', () => {
   it('labels rows with letters and columns from 1', () => {
@@ -36,8 +38,8 @@ describe('placementProblem', () => {
   it('accepts a ship that ends exactly on the last column', () => {
     const problem = placementProblem(
       [],
-      { ship: 'Carrier', row: 0, col: 5, orientation: 'horizontal' },
-      DEFAULT_CONFIG,
+      { ship: 'HMS Broken Chain', row: 0, col: 5, orientation: 'horizontal' },
+      CLASSIC,
     )
     expect(problem).toBeNull()
   })
@@ -45,34 +47,34 @@ describe('placementProblem', () => {
   it('rejects a ship that hangs off the board', () => {
     const problem = placementProblem(
       [],
-      { ship: 'Carrier', row: 0, col: 6, orientation: 'horizontal' },
-      DEFAULT_CONFIG,
+      { ship: 'HMS Broken Chain', row: 0, col: 6, orientation: 'horizontal' },
+      CLASSIC,
     )
     expect(problem).toEqual({
       code: 'out_of_bounds',
-      message: 'Carrier does not fit on the board there',
+      message: 'HMS Broken Chain does not fit on the board there',
     })
   })
 
   it('rejects overlap but allows ships to touch', () => {
     const existing = buildFleet(
-      [{ ship: 'Destroyer', row: 5, col: 5, orientation: 'horizontal' }],
-      { ...DEFAULT_CONFIG, fleet: [{ name: 'Destroyer', size: 2 }] },
+      [{ ship: 'HMS Gazumper', row: 5, col: 5, orientation: 'horizontal' }],
+      { ...CLASSIC, fleet: [{ name: 'HMS Gazumper', size: 2 }] },
     )
     const overlapping = placementProblem(
       existing,
-      { ship: 'Cruiser', row: 4, col: 6, orientation: 'vertical' },
-      DEFAULT_CONFIG,
+      { ship: 'HMS Lost Paperwork', row: 4, col: 6, orientation: 'vertical' },
+      CLASSIC,
     )
     expect(overlapping).toEqual({
       code: 'overlap',
-      message: 'Cruiser would overlap another ship at F7',
+      message: 'HMS Lost Paperwork would overlap another ship at F7',
     })
 
     const touching = placementProblem(
       existing,
-      { ship: 'Cruiser', row: 6, col: 5, orientation: 'horizontal' },
-      DEFAULT_CONFIG,
+      { ship: 'HMS Lost Paperwork', row: 6, col: 5, orientation: 'horizontal' },
+      CLASSIC,
     )
     expect(touching).toBeNull()
   })
@@ -80,24 +82,24 @@ describe('placementProblem', () => {
 
 describe('buildFleet', () => {
   it('requires exactly one of every ship', () => {
-    const missingOne = ROW_FLEET.slice(1)
-    expect(() => buildFleet(missingOne, DEFAULT_CONFIG)).toThrow(GameError)
-    expect(() => buildFleet(missingOne, DEFAULT_CONFIG)).toThrow(
+    const missingOne = CLASSIC_ROW_FLEET.slice(1)
+    expect(() => buildFleet(missingOne, CLASSIC)).toThrow(GameError)
+    expect(() => buildFleet(missingOne, CLASSIC)).toThrow(
       /Expected exactly one/,
     )
 
-    const duplicated = [...ROW_FLEET.slice(1), ROW_FLEET[1]]
-    expect(() => buildFleet(duplicated, DEFAULT_CONFIG)).toThrow(GameError)
+    const duplicated = [...CLASSIC_ROW_FLEET.slice(1), CLASSIC_ROW_FLEET[1]]
+    expect(() => buildFleet(duplicated, CLASSIC)).toThrow(GameError)
   })
 
   it('expands placements into cells', () => {
-    const fleet = buildFleet(ROW_FLEET, DEFAULT_CONFIG)
+    const fleet = buildFleet(CLASSIC_ROW_FLEET, CLASSIC)
     expect(fleet.map((s) => s.name)).toEqual([
-      'Carrier',
-      'Battleship',
-      'Cruiser',
-      'Submarine',
-      'Destroyer',
+      'HMS Broken Chain',
+      'HMS Slow Search',
+      'HMS Lost Paperwork',
+      'HMS Endless Enquiry',
+      'HMS Gazumper',
     ])
     expect(fleet[4].cells).toEqual([
       { row: 4, col: 0 },
@@ -107,10 +109,14 @@ describe('buildFleet', () => {
 })
 
 describe('randomPlacements', () => {
-  it('always produces a legal full fleet', () => {
+  it.each([
+    ['quick', 9],
+    ['classic', 17],
+  ] as const)('always produces a legal full %s fleet', (mode, cells) => {
+    const config = GAME_MODES[mode]
     for (let i = 0; i < 50; i++) {
-      const fleet = buildFleet(randomPlacements(DEFAULT_CONFIG), DEFAULT_CONFIG)
-      expect(fleet.flatMap((s) => s.cells)).toHaveLength(17)
+      const fleet = buildFleet(randomPlacements(config), config)
+      expect(fleet.flatMap((s) => s.cells)).toHaveLength(cells)
     }
   })
 })

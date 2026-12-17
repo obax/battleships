@@ -1,179 +1,123 @@
-import type { GameResponse } from '@battleships/shared/api'
-import {
-  coordKey,
-  placementProblem,
-  randomPlacements,
-  shipCells,
-} from '@battleships/shared/board'
-import type {
-  Coord,
-  Orientation,
-  PlacedShip,
-  Placement,
-} from '@battleships/shared/types'
-import { useEffect, useState } from 'react'
+import type { GameView } from '@battleships/shared/api'
+import { coordKey, randomPlacements } from '@battleships/shared/board'
+import type { Coord, Placement, ShipName } from '@battleships/shared/types'
+import { useState } from 'react'
 import { Board, type CellView } from '../../components/board'
-import { Banner, Button, Panel } from '../../components/ui'
+import { CopyLink } from '../../components/copy-link'
+import { Button, Heading, Page } from '../../components/ui'
+import type { Act } from '../../hooks/use-game'
+import { moveShip, rotateShip, toShips } from '../../lib/arrange'
+import { inviteUrl } from './waiting'
 
 interface Props {
-  view: GameResponse
+  view: GameView
   busy: boolean
-  onReady: (placements: Placement[]) => void
+  act: Act
 }
 
-export function PlacementScreen({ view, busy, onReady }: Props) {
+/** Starts from a random legal fleet, so "Ready" is always one tap away. */
+export function PlacementScreen({ view, busy, act }: Props) {
   const { config } = view
-  const [placements, setPlacements] = useState<Placement[]>([])
-  const [orientation, setOrientation] = useState<Orientation>('horizontal')
-  const [hover, setHover] = useState<Coord | null>(null)
-
-  const sizeOf = (name: string) =>
-    config.fleet.find((s) => s.name === name)?.size ?? 0
-  const placed: PlacedShip[] = placements.map((p) => ({
-    name: p.ship,
-    cells: shipCells(p, sizeOf(p.ship), p.orientation),
-  }))
-  const nextShip = config.fleet.find(
-    (spec) => !placements.some((p) => p.ship === spec.name),
+  const [placements, setPlacements] = useState<Placement[]>(() =>
+    randomPlacements(config),
   )
-  const preview =
-    hover && nextShip ? { ship: nextShip.name, ...hover, orientation } : null
-  const previewProblem = preview
-    ? placementProblem(placed, preview, config)
-    : null
+  const [selected, setSelected] = useState<ShipName | null>(null)
+  const [blocked, setBlocked] = useState(false)
+  const ships = toShips(placements, config)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'r') rotate()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  const shipAt = (coord: Coord) =>
+    ships.find((s) => s.cells.some((c) => coordKey(c) === coordKey(coord)))
 
-  const rotate = () =>
-    setOrientation((o) => (o === 'horizontal' ? 'vertical' : 'horizontal'))
+  const apply = (next: Placement[] | null) => {
+    setBlocked(next === null)
+    if (next) setPlacements(next)
+  }
 
   const onCellClick = (coord: Coord) => {
-    const here = placed.find((s) =>
-      s.cells.some((c) => coordKey(c) === coordKey(coord)),
-    )
-    if (here) {
-      // Clicking a placed ship picks it back up.
-      setPlacements((ps) => ps.filter((p) => p.ship !== here.name))
-      return
-    }
-    if (preview && previewProblem === null) {
-      setPlacements((ps) => [...ps, preview])
+    const here = shipAt(coord)
+    if (here && here.name !== selected) {
+      setSelected(here.name)
+      setBlocked(false)
+    } else if (selected) {
+      apply(moveShip(placements, selected, coord, config))
     }
   }
 
   const cell = (coord: Coord): CellView => {
-    const key = coordKey(coord)
-    if (preview) {
-      const cells = shipCells(
-        preview,
-        sizeOf(preview.ship),
-        preview.orientation,
-      )
-      if (cells.some((c) => coordKey(c) === key)) {
-        return { kind: previewProblem === null ? 'preview' : 'preview-bad' }
-      }
-    }
-    const onShip = placed.some((s) => s.cells.some((c) => coordKey(c) === key))
-    return { kind: onShip ? 'ship' : 'water' }
-  }
-
-  if (view.status === 'waiting_for_placement') {
-    return (
-      <div className="flex flex-col gap-4">
-        <Banner>
-          Your fleet is ready. Waiting for your opponent to place…
-        </Banner>
-        <div className="max-w-md">
-          <Board
-            size={config.boardSize}
-            title="Your fleet"
-            cell={(c) => ({
-              kind: view.ownBoard.fleet?.some((s) =>
-                s.cells.some((x) => coordKey(x) === coordKey(c)),
-              )
-                ? 'ship'
-                : 'water',
-            })}
-          />
-        </div>
-      </div>
-    )
+    const here = shipAt(coord)
+    if (!here) return { kind: 'water' }
+    return { kind: here.name === selected ? 'selected' : 'ship' }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Banner tone="active">
-        {nextShip
-          ? `Place your ${nextShip.name} (${nextShip.size} squares)`
-          : 'All ships placed. Ready when you are.'}
-      </Banner>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-        <Board
-          size={config.boardSize}
-          title="Your fleet"
-          cell={cell}
-          onCellClick={onCellClick}
-          onCellHover={setHover}
-        />
-        <Panel>
-          <ul className="mb-4 flex flex-col gap-1 text-sm">
-            {config.fleet.map((spec) => {
-              const done = placements.some((p) => p.ship === spec.name)
-              const current = nextShip?.name === spec.name
-              return (
-                <li
-                  key={spec.name}
-                  className={[
-                    'flex justify-between rounded px-2 py-1',
-                    current ? 'bg-amber-100 font-semibold' : '',
-                    done ? 'text-slate-400 line-through' : '',
-                  ].join(' ')}
-                >
-                  <span>{spec.name}</span>
-                  <span>{'■'.repeat(spec.size)}</span>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="flex flex-col gap-2">
-            <Button variant="secondary" onClick={rotate}>
-              Rotate ({orientation}) — R
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setPlacements(randomPlacements(config))}
+    <Page>
+      <Heading className="pr-10 text-4xl">Place your fleet</Heading>
+      <p aria-live="polite">
+        {blocked
+          ? 'Another ship is in the way. Try a different square.'
+          : selected
+            ? `Tap the sea to move the ${selected}, or rotate it.`
+            : 'Tap a ship to move it, or go with this fleet.'}
+      </p>
+      <Board
+        size={config.boardSize}
+        title="Your sea"
+        cell={cell}
+        onCellClick={onCellClick}
+        calm={selected !== null}
+      />
+      <ul className="grid grid-cols-2 gap-2 text-sm">
+        {config.fleet.map((spec) => (
+          <li key={spec.name}>
+            <button
+              type="button"
+              aria-pressed={selected === spec.name}
+              onClick={() => {
+                setSelected(spec.name)
+                setBlocked(false)
+              }}
+              className="flex min-h-13 w-full cursor-pointer flex-col items-start justify-center gap-1.5 rounded-xl border border-line bg-white px-3 outline-accent focus-visible:outline-2 aria-pressed:border-accent aria-pressed:bg-tint"
             >
-              Randomise
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setPlacements([])}
-              disabled={placements.length === 0}
-            >
-              Clear
-            </Button>
-            <Button
-              onClick={() => onReady(placements)}
-              disabled={busy || nextShip !== undefined}
-            >
-              Ready
-            </Button>
-          </div>
-          <p className="mt-3 text-xs text-slate-500">
-            Click a placed ship to pick it up again. Ships may touch but not
-            overlap.
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            Opponent: {view.opponent.ready ? 'ready' : 'still placing'}
-          </p>
-        </Panel>
+              {spec.name}
+              <span aria-hidden="true" className="flex gap-0.5">
+                {Array.from({ length: spec.size }, (_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed row of identical squares
+                  <span key={i} className="size-2 bg-accent" />
+                ))}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-2 gap-3">
+        <Button
+          variant="secondary"
+          disabled={!selected}
+          onClick={() =>
+            selected && apply(rotateShip(placements, selected, config))
+          }
+        >
+          Rotate
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setSelected(null)
+            apply(randomPlacements(config))
+          }}
+        >
+          Shuffle
+        </Button>
       </div>
-    </div>
+      <div className="mt-auto flex flex-col gap-3">
+        <CopyLink label="Copy invite link" url={inviteUrl(view.id)} />
+        <Button
+          disabled={busy}
+          onClick={() => void act((api) => api.place(placements))}
+        >
+          Ready
+        </Button>
+      </div>
+    </Page>
   )
 }

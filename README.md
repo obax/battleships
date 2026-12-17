@@ -1,8 +1,10 @@
 # Battleships Game
 
-A working two-player game of Battleships with a TypeScript backend built with
+A game of Battleships for two to six players, with a TypeScript backend built with
 Hono and a React frontend built with Vite. The client and server share game
 types, board helpers, and API contracts through an npm workspace.
+
+The reasoning behind the rules and design is in [PRODUCT.md](PRODUCT.md).
 
 ## Exercise — Multiplayer Battleships
 
@@ -66,24 +68,17 @@ Imagine giving it to a 7-year old and their friends, would they enjoy playing it
 Beyond the basic multiplayer functionality, we'd like to see where you focus to make
 the game fun.
 
-## What Is Already Implemented
+## What Is Implemented
 
-The repository currently supports **two players only**:
-
-- Creating a game with two private player links.
-- Manual or random ship placement, with placement validation.
-- Alternating turns, hit/miss results, sunk ships, and a winner.
-- Server-controlled game state and player views that keep enemy fleets secret.
-- SQLite persistence, per-game statistics, series scores, and rematches.
-- A development page showing both players' views side by side.
-
-The engine also supports a configurable “shoot again on a hit” rule. The
-multiplayer exercise uses one shot per turn.
-
-Several parts of the implementation assume exactly two players, including
-player types, fixed-length tuples, turn phases, opponent selection, API
-responses, statistics, and screens. Consider the whole flow when adapting
-them for a variable number of participants.
+- One invite link for up to six players, each with a private seat.
+- Quick (8×8, three ships) and Classic (10×10, five ships) modes.
+- Tap-to-move ship placement that starts from a legal random fleet.
+- Free-for-all turns with shared damage, and skipping for idle players.
+- Sudden Death once two players remain and either has one ship left.
+- Secret backing for knocked-out players, then a ranked table with awards.
+- Server-controlled state, with views that keep intact fleets, tokens and
+  picks secret.
+- SQLite persistence, wins across a series, and rematches.
 
 ## Repository Layout
 
@@ -104,15 +99,16 @@ battleships/
 │   │       ├── types.ts          # Persisted game state
 │   │       ├── game.ts           # Game creation and state transitions
 │   │       ├── view.ts           # What each player is allowed to see
-│   │       └── stats.ts          # Per-game statistics
+│   │       └── stats.ts          # Points, final standings, awards
 │   └── data/                     # Local SQLite database, created on first run
 ├── client/
 │   └── src/
 │       ├── hooks/use-game.ts     # API actions and polling
 │       ├── lib/api.ts            # HTTP client
-│       ├── pages/                # Lobby, game page, development page
-│       │   └── screens/          # Waiting, placement, play, post-game
+│       ├── pages/                # Start, join, game page, development page
+│       │   └── screens/          # One per stage of the game
 │       └── components/           # Boards and reusable UI
+├── PRODUCT.md                    # Product and design decisions
 ├── package.json                  # npm workspaces and root scripts
 └── README.md
 ```
@@ -170,16 +166,17 @@ npm start -w server
 Open [http://localhost:8787](http://localhost:8787). The backend serves the built
 frontend and API from the same process.
 
-### Trying the Existing Two-player Game
+### Playing a Game
 
-1. Open the frontend and click **New game**.
-2. Open one player link and share the other, or open both links yourself.
-3. Place each fleet, using **R** to rotate or **Randomise**, then click **Ready**.
-4. Take turns firing until one fleet is sunk.
-5. Use **Rematch** to start another game with the same players.
+1. Open the frontend, enter your name, pick a mode and click **Create game**.
+2. Use **Copy invite link** and send it to up to five other people.
+3. Move ships by tapping them, or keep the suggested fleet, then click **Ready**.
+4. Once everyone is ready, the host clicks **Start game**.
+5. On your turn, pick a rival, tap a square to aim, then fire.
+6. Use **Rematch** at the end to play again with whoever joins.
 
-The lobby's **Play both sides** button opens `/dev/:id`, which displays both
-players' views for local testing. This helper currently assumes two players.
+In development the start screen also has **Test with 2** and **Test with 6**,
+which open every player's view side by side at `/dev/:id`.
 
 ## Where to Add Code
 
@@ -199,23 +196,27 @@ Keep private game state and player-view generation on the server.
 Add dependencies to the relevant workspace, for example
 `npm install <package-name> -w server` or `npm install <package-name> -w client`.
 
-## Current API Endpoints
+## API Endpoints
 
-These describe the existing two-player API. Adapt them as needed for multiplayer.
+| Method | Path                     | Body                    | Behaviour                                                       |
+| ------ | ------------------------ | ----------------------- | --------------------------------------------------------------- |
+| POST   | `/api/games`             | `{ name, mode }`        | Creates a game and returns the host's private seat              |
+| GET    | `/api/games/:id/invite`  | None                    | Names, mode, and whether seats are open. No token needed        |
+| POST   | `/api/games/:id/join`    | `{ name }`              | Takes a seat and returns it. No token needed                    |
+| GET    | `/api/games/:id`         | None                    | Returns the caller's view                                       |
+| POST   | `/api/games/:id/place`   | `{ placements: [...] }` | Confirms the caller's fleet                                     |
+| POST   | `/api/games/:id/remove`  | `{ player }`            | Host only: frees the seat of someone still placing ships        |
+| POST   | `/api/games/:id/start`   | None                    | Host only: seals the line-up and starts                         |
+| POST   | `/api/games/:id/fire`    | `{ target, row, col }`  | Fires at one rival's board                                      |
+| POST   | `/api/games/:id/skip`    | None                    | Ends the current player's turn once they have been idle for 30s |
+| POST   | `/api/games/:id/back`    | `{ player }`            | Knocked-out players only: backs a survivor                      |
+| POST   | `/api/games/:id/rematch` | None                    | Opens the next game in the series, or takes a seat in it        |
 
-| Method | Path                     | Body                    | Behaviour                                                            |
-| ------ | ------------------------ | ----------------------- | -------------------------------------------------------------------- |
-| POST   | `/api/games`             | None                    | Creates a game and returns two player links and a development link   |
-| GET    | `/api/games/:id`         | None                    | Returns the caller's view; the first request also joins that player  |
-| POST   | `/api/games/:id/place`   | `{ placements: [...] }` | Confirms the caller's fleet                                          |
-| POST   | `/api/games/:id/fire`    | `{ row, col }`          | Fires at the other player's board                                    |
-| POST   | `/api/games/:id/rematch` | None                    | Creates or returns the next game in the series after a game finishes |
+Every other call requires `?p=<token>`. The invite link is `/g/:id`, and a
+private seat is `/g/:id?p=<token>`. API errors have the shape
+`{ error: { code, message } }`.
 
-All endpoints for an existing game require `?p=<token>`. Player links use
-`/g/:id?p=<token>`. API errors have the shape `{ error: { code, message } }`.
-
-The client polls once per second through `useGame`. You can retain polling
-or choose another update mechanism.
+The client polls once per second through `useGame`.
 
 ## Testing and Validation
 
@@ -244,30 +245,25 @@ trade-offs, and any remaining limitations.
 
 ## How Battleships Works
 
-Each player has a **10×10 board**, with columns A–J and rows 1–10, and the
-following fleet:
+Ships are named after the pain points of buying a house.
 
-| Ship       | Cells  |
-| ---------- | ------ |
-| Carrier    | 5      |
-| Battleship | 4      |
-| Cruiser    | 3      |
-| Submarine  | 3      |
-| Destroyer  | 2      |
-| **Total**  | **17** |
+| Ship                | Cells | Quick (8×8) | Classic (10×10) |
+| ------------------- | ----- | ----------- | --------------- |
+| HMS Broken Chain    | 5     | No          | Yes             |
+| HMS Slow Search     | 4     | Yes         | Yes             |
+| HMS Lost Paperwork  | 3     | Yes         | Yes             |
+| HMS Endless Enquiry | 3     | No          | Yes             |
+| HMS Gazumper        | 2     | Yes         | Yes             |
 
 Ships can be placed horizontally or vertically. They must fit entirely on
 the board and cannot overlap; touching ships are allowed.
 
-A shot hits if it targets an occupied cell and misses if it targets empty
-water. A ship sinks when all its cells have been hit. In the multiplayer
-version, players can attack any remaining opponent on their turn. Damage
-from all attackers contributes to sinking that opponent's fleet. Losing an
-entire fleet eliminates a player; the last player remaining wins.
+On your turn you fire at any rival who is still afloat. A shot hits if it
+targets an occupied cell, and a ship sinks when all its cells have been hit,
+whoever hit them. Losing an entire fleet knocks a player out; the last player
+afloat wins.
 
-The existing game uses the phases `waiting`, `placing`, `p1_turn`, `p2_turn`,
-and `finished`. Adapt the state model to represent whose turn it is and which
-players remain active in a game of up to six players.
+A game moves through three phases: `lobby`, `playing` and `finished`.
 
 ## Technologies Used
 

@@ -1,12 +1,12 @@
 import type {
-  CreateGameResponse,
-  GameResponse,
-  RematchResponse,
+  GameView,
+  InviteResponse,
+  SeatResponse,
 } from '@battleships/shared/api'
-import type { Coord } from '@battleships/shared/types'
+import { IDLE_SKIP_MS } from '@battleships/shared/types'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from './app'
-import { ROW_FLEET } from './game/test-fixtures'
+import { ALL_CELLS, ROW_FLEET } from './game/test-fixtures'
 import { openStore } from './store'
 
 let app: ReturnType<typeof createApp>
@@ -17,200 +17,195 @@ beforeEach(() => {
   app = createApp({ store: openStore(':memory:'), now: () => clock++ })
 })
 
-async function json<T>(res: Response): Promise<T> {
-  return (await res.json()) as T
-}
-
-async function createGame() {
-  const res = await app.request('/api/games', { method: 'POST' })
-  expect(res.status).toBe(201)
-  return json<CreateGameResponse>(res)
-}
-
-async function get(id: string, token: string) {
-  const res = await app.request(`/api/games/${id}?p=${token}`)
-  return { status: res.status, body: await json<GameResponse>(res) }
-}
-
 interface ErrorBody {
   error: { code: string; message: string }
 }
 
-async function post<T = ErrorBody>(
-  id: string,
-  token: string,
-  action: string,
-  body?: unknown,
-) {
-  const res = await app.request(`/api/games/${id}/${action}?p=${token}`, {
-    method: 'POST',
+async function call<T = GameView>(path: string, body?: unknown, post = true) {
+  const res = await app.request(`/api/games${path}`, {
+    method: post ? 'POST' : 'GET',
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  return { status: res.status, body: await json<T>(res) }
+  return { status: res.status, body: (await res.json()) as T }
 }
 
-/** Both players joined and placed; player A to move. */
-async function startedGame() {
-  const game = await createGame()
-  const [a, b] = game.players.map((p) => p.token)
-  await get(game.id, a)
-  await get(game.id, b)
-  await post(game.id, a, 'place', { placements: ROW_FLEET })
-  await post(game.id, b, 'place', { placements: ROW_FLEET })
-  return { id: game.id, a, b }
+const get = <T = GameView>(path: string) => call<T>(path, undefined, false)
+const at = (seat: SeatResponse, action = '') =>
+  `/${seat.id}${action}?p=${seat.token}`
+
+async function lobby(players: number): Promise<SeatResponse[]> {
+  const host = await call<SeatResponse>('', { name: 'P0', mode: 'quick' })
+  expect(host.status).toBe(201)
+  const seats = [host.body]
+  for (let i = 1; i < players; i++) {
+    const guest = await call<SeatResponse>(`/${host.body.id}/join`, {
+      name: `P${i}`,
+    })
+    expect(guest.status).toBe(201)
+    seats.push(guest.body)
+  }
+  return seats
 }
 
-describe('creating and joining', () => {
-  it('creates a game with a distinct link per player', async () => {
-    const game = await createGame()
-    expect(game.players[0].token).not.toBe(game.players[1].token)
-    expect(game.players[0].path).toBe(
-      `/g/${game.id}?p=${game.players[0].token}`,
-    )
-    expect(game.devPath).toContain(`/dev/${game.id}?a=`)
+async function started(players: number): Promise<SeatResponse[]> {
+  const seats = await lobby(players)
+  for (const seat of seats) {
+    await call(at(seat, '/place'), { placements: ROW_FLEET })
+  }
+  expect((await call(at(seats[0], '/start'))).status).toBe(200)
+  return seats
+}
+
+/** Everyone gangs up on the highest seat until seat 0 is the last afloat. */
+async function playToEnd(seats: SeatResponse[]): Promise<GameView> {
+  const misses = seats.map(() => 63)
+  for (;;) {
+    const view = (await get(at(seats[0]))).body
+    if (view.phase === 'finished') return view
+    const mover = view.turnPlayer as number
+    const target = view.players.findLast((p) => !p.out && p.index !== mover)
+    if (!target) throw new Error('nobody to fire at')
+    const used = new Set(target.incoming.map((s) => s.row * 8 + s.col))
+    const open = ALL_CELLS.find((c) => !used.has(c.row * 8 + c.col))
+    const cell = target.index === 0 ? misses[0]-- : 0
+    const shot =
+      target.index === 0 || !open
+        ? { row: Math.floor(cell / 8), col: cell % 8 }
+        : open
+    const res = await call(at(seats[mover], '/fire'), {
+      target: target.index,
+      ...shot,
+    })
+    expect(res.status).toBe(200)
+  }
+}
+
+describe('joining', () => {
+  it('gives each player a private seat through one invite link', async () => {
+    const seats = await lobby(6)
+    expect(new Set(seats.map((s) => s.token)).size).toBe(6)
+    expect(new Set(seats.map((s) => s.id)).size).toBe(1)
+    const invite = await get<InviteResponse>(`/${seats[0].id}/invite`)
+    expect(invite.body.status).toBe('full')
+    expect(JSON.stringify(invite.body)).not.toContain(seats[0].token)
+    const seventh = await call<ErrorBody>(`/${seats[0].id}/join`, { name: 'X' })
+    expect(seventh.status).toBe(409)
+    expect(seventh.body.error.code).toBe('game_full')
   })
 
-  it('rejects unknown games and bad tokens', async () => {
-    const game = await createGame()
-    expect((await app.request('/api/games/nope?p=x')).status).toBe(404)
-    expect((await app.request(`/api/games/${game.id}`)).status).toBe(401)
-    expect((await app.request(`/api/games/${game.id}?p=wrong`)).status).toBe(
-      401,
-    )
+  it('closes the door when the game starts, but not on seated players', async () => {
+    const seats = await started(2)
+    const late = await call<ErrorBody>(`/${seats[0].id}/join`, { name: 'X' })
+    expect(late.status).toBe(409)
+    const reopened = await get(at(seats[1]))
+    expect(reopened.body).toMatchObject({ phase: 'playing', you: 1 })
+    expect(reopened.body.yourFleet).toHaveLength(3)
   })
 
-  it('moves to placing once both players have opened their links', async () => {
-    const game = await createGame()
-    const [a, b] = game.players.map((p) => p.token)
-    const first = await get(game.id, a)
-    expect(first.body.status).toBe('waiting_for_opponent')
-    expect(first.body.invitePath).toBe(game.players[1].path)
+  it('rejects unknown games, bad tokens and bad names', async () => {
+    const [host] = await lobby(1)
+    expect((await get('/nope?p=x')).status).toBe(404)
+    expect((await get(`/${host.id}?p=wrong`)).status).toBe(401)
+    expect((await get(`/${host.id}`)).status).toBe(401)
+    for (const name of ['', '   ', 'x'.repeat(17)]) {
+      const res = await call<ErrorBody>(`/${host.id}/join`, { name })
+      expect(res.status).toBe(400)
+    }
+  })
 
-    await get(game.id, b)
-    const second = await get(game.id, a)
-    expect(second.body.phase).toBe('placing')
-    expect(second.body.invitePath).toBeNull()
+  it('keeps every fleet when all six players place at the same moment', async () => {
+    const seats = await lobby(6)
+    await Promise.all(
+      seats.map((s) => call(at(s, '/place'), { placements: ROW_FLEET })),
+    )
+    const view = (await get(at(seats[0]))).body
+    expect(view.players.every((p) => p.ready)).toBe(true)
+  })
+
+  it('returns the engine error for an illegal fleet', async () => {
+    const [host] = await lobby(1)
+    const res = await call<ErrorBody>(at(host, '/place'), {
+      placements: ROW_FLEET.map((p) => ({ ...p, row: 0 })),
+    })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('overlap')
   })
 })
 
-describe('placing', () => {
-  it('returns 400 with the engine error for an illegal fleet', async () => {
-    const game = await createGame()
-    const [a, b] = game.players.map((p) => p.token)
-    await get(game.id, a)
-    await get(game.id, b)
-    const offBoard = ROW_FLEET.map((p) => ({ ...p, col: 8 }))
-    const res = await post(game.id, a, 'place', { placements: offBoard })
-    expect(res.status).toBe(400)
-    expect(res.body.error.code).toBe('out_of_bounds')
+describe('playing', () => {
+  it('shows a shot to every player', async () => {
+    const seats = await started(3)
+    await call(at(seats[0], '/fire'), { target: 2, row: 0, col: 0 })
+    for (const seat of seats) {
+      const view = (await get(at(seat))).body
+      expect(view.players[2].incoming).toHaveLength(1)
+      expect(view.turnPlayer).toBe(1)
+    }
   })
 
-  it('returns 400 with an overlap code when ships share a square', async () => {
-    const game = await createGame()
-    const [a, b] = game.players.map((p) => p.token)
-    await get(game.id, a)
-    await get(game.id, b)
-    const overlapping = ROW_FLEET.map((p) => ({ ...p, row: 0 }))
-    const res = await post(game.id, a, 'place', { placements: overlapping })
-    expect(res.status).toBe(400)
-    expect(res.body.error).toEqual({
-      code: 'overlap',
-      message: 'Battleship would overlap another ship at A1',
-    })
-  })
-
-  it('rejects a malformed body', async () => {
-    const game = await createGame()
-    const res = await post(game.id, game.players[0].token, 'place', {
-      placements: 'nope',
-    })
-    expect(res.status).toBe(400)
-    expect(res.body.error.code).toBe('invalid_body')
-  })
-})
-
-describe('firing', () => {
   it('refuses a shot out of turn', async () => {
-    const { id, b } = await startedGame()
-    const res = await post(id, b, 'fire', { row: 0, col: 0 })
+    const seats = await started(3)
+    const res = await call<ErrorBody>(at(seats[1], '/fire'), {
+      target: 0,
+      row: 0,
+      col: 0,
+    })
     expect(res.status).toBe(409)
     expect(res.body.error.code).toBe('not_your_turn')
   })
 
-  it('reports the result to the shooter and hides the fleet from them', async () => {
-    const { id, a, b } = await startedGame()
-    const res = await post<GameResponse>(id, a, 'fire', { row: 0, col: 0 })
-    expect(res.status).toBe(200)
-    const view = res.body
-    expect(view.lastShot?.shot.result).toBe('hit')
-    expect(view.status).toBe('their_turn')
-    expect(view.targetBoard).toEqual({
-      shots: view.targetBoard.shots,
-      sunk: [],
-    })
-    expect(view.targetBoard.shots).toHaveLength(1)
-
-    const theirs = await get(id, b)
-    expect(theirs.body.ownBoard.incoming).toHaveLength(1)
-    expect(theirs.body.status).toBe('your_turn')
+  it('lets someone else skip an idle player', async () => {
+    const seats = await started(3)
+    expect((await call(at(seats[2], '/skip'))).status).toBe(409)
+    clock += IDLE_SKIP_MS
+    const res = await call(at(seats[2], '/skip'))
+    expect(res.body.turnPlayer).toBe(1)
   })
 })
 
 describe('finishing and rematching', () => {
-  async function sinkEverything(id: string, a: string, b: string) {
-    const fleet = (await get(id, a)).body.ownBoard.fleet ?? []
-    const targets: Coord[] = fleet.flatMap((s) => s.cells)
-    for (const [i, t] of targets.entries()) {
-      await post(id, a, 'fire', t)
-      // Player B misses on purpose along the empty bottom rows.
-      if (i < targets.length - 1) {
-        await post(id, b, 'fire', { row: 9 - Math.floor(i / 10), col: i % 10 })
-      }
-    }
-    return (await get(id, a)).body
-  }
+  it('runs a six-player game to a full table', async () => {
+    const seats = await started(6)
+    const view = await playToEnd(seats)
+    expect(view.standings).toHaveLength(6)
+    expect(view.standings?.[0].player).toBe(0)
+    expect(view.players.map((p) => p.wins)).toEqual([1, 0, 0, 0, 0, 0])
+  })
 
   it('refuses a rematch while the game is in progress', async () => {
-    const { id, a } = await startedGame()
-    expect((await post(id, a, 'rematch')).status).toBe(409)
+    const [host] = await started(2)
+    expect((await call(at(host, '/rematch'))).status).toBe(409)
   })
 
-  it('ends the game with scores and a series tally', async () => {
-    const { id, a, b } = await startedGame()
-    const view = await sinkEverything(id, a, b)
-    expect(view.status).toBe('you_won')
-    expect(view.stats.players[0]).toEqual({
-      shots: 17,
-      hits: 17,
-      accuracy: 1,
-      shipsSunk: 5,
-    })
-    expect(view.stats.players[1].hits).toBe(0)
-    expect(view.series).toEqual({ games: 1, wins: [1, 0] })
-  })
+  it('opens one fresh rematch, carries wins over and lets last place start', async () => {
+    const seats = await started(3)
+    const final = await playToEnd(seats)
+    const lastPlace = final.standings?.at(-1)?.player as number
 
-  it('gives both players the same rematch, with the loser to start', async () => {
-    const { id, a, b } = await startedGame()
-    await sinkEverything(id, a, b)
+    // Seat 1 asks first and so hosts; last place joins later.
+    const order = [1, 2, 0]
+    expect(order[0]).not.toBe(lastPlace)
+    const next: SeatResponse[] = []
+    for (const i of order) {
+      next.push((await call<SeatResponse>(at(seats[i], '/rematch'))).body)
+    }
+    expect(new Set(next.map((s) => s.id)).size).toBe(1)
+    // Asking twice does not take a second seat.
+    await call(at(seats[0], '/rematch'))
 
-    const first = await post<RematchResponse>(id, a, 'rematch')
-    expect(first.status).toBe(201)
-    const second = await post<RematchResponse>(id, b, 'rematch')
-    expect(second.status).toBe(200)
-    const rematch = first.body
-    expect(second.body.id).toBe(rematch.id)
-    expect(rematch.path).toBe(`/g/${rematch.id}?p=${a}`)
+    const fresh = (await get(at(next[0]))).body
+    expect(fresh).toMatchObject({ phase: 'lobby', gameNumber: 2 })
+    expect(fresh.players).toHaveLength(3)
+    expect(fresh.players.every((p) => !p.ready && !p.incoming.length)).toBe(
+      true,
+    )
+    expect(fresh.players.map((p) => p.wins)).toEqual([0, 0, 1])
 
-    expect((await get(id, a)).body.nextGameId).toBe(rematch.id)
-    await get(rematch.id, b)
-    const next = await get(rematch.id, a)
-    expect(next.body.gameNumber).toBe(2)
-    expect(next.body.phase).toBe('placing')
-    expect(next.body.series).toEqual({ games: 1, wins: [1, 0] })
-
-    await post(rematch.id, a, 'place', { placements: ROW_FLEET })
-    await post(rematch.id, b, 'place', { placements: ROW_FLEET })
-    expect((await get(rematch.id, b)).body.status).toBe('your_turn')
+    for (const seat of next) {
+      await call(at(seat, '/place'), { placements: ROW_FLEET })
+    }
+    const begun = (await call(at(next[0], '/start'))).body
+    expect(begun.turnPlayer).toBe(order.indexOf(lastPlace))
   })
 })

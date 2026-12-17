@@ -1,152 +1,268 @@
-import type { GameResponse } from '@battleships/shared/api'
-import { coordKey, formatCoord, isSunk } from '@battleships/shared/board'
-import type { Coord, PlacedShip, Shot } from '@battleships/shared/types'
-import { Board, type CellView } from '../../components/board'
-import { Banner, Panel } from '../../components/ui'
+import type { GameView, PublicPlayer } from '@battleships/shared/api'
+import { coordKey, formatCoord } from '@battleships/shared/board'
+import type { Coord, PlacedShip, PlayerIndex } from '@battleships/shared/types'
+import { useEffect, useState } from 'react'
+import { Board, type CellView, MiniBoard } from '../../components/board'
+import { Flag } from '../../components/flag'
+import { Button, Heading } from '../../components/ui'
+import type { Act } from '../../hooks/use-game'
+import { describeLastShot, plural } from '../../lib/format'
+import { BackingScreen } from './backing'
+import { SuddenDeathScreen } from './sudden-death'
 
 interface Props {
-  view: GameResponse
+  view: GameView
   busy: boolean
-  onFire: (target: Coord) => void
+  act: Act
 }
 
-export function PlayScreen({ view, busy, onFire }: Props) {
-  const { config, ownBoard, targetBoard, lastShot } = view
-  const fleet = ownBoard.fleet ?? []
-  const incoming = indexShots(ownBoard.incoming)
-  const outgoing = indexShots(targetBoard.shots)
-  const sunkOwn = fleet.filter((s) => isSunk(s, ownBoard.incoming))
-  const sunkTarget = targetBoard.sunk
+export function PlayScreen({ view, busy, act }: Props) {
+  const { you, players, config, turnPlayer, lastShot } = view
+  const yourTurn = turnPlayer === you
+  const rivals = players.filter((p) => p.index !== you)
+  const [chosen, setChosen] = useState<PlayerIndex | null>(null)
+  // An aim belongs to one rival, so it can never carry over to another.
+  const [aim, setAim] = useState<{ target: PlayerIndex; at: Coord } | null>(
+    null,
+  )
+  const [announced, setAnnounced] = useState(false)
 
-  const ownCell = (coord: Coord): CellView => {
-    const key = coordKey(coord)
-    const shot = incoming.get(key)
-    const last = lastShot?.by !== view.you && isAt(lastShot?.shot, coord)
-    if (shot?.result === 'hit') {
-      return { kind: onAny(sunkOwn, key) ? 'sunk' : 'hit', last }
-    }
-    if (shot) return { kind: 'miss', last }
-    return { kind: onAny(fleet, key) ? 'ship' : 'water', last }
+  // Between turns the board follows the action; on your turn it goes back
+  // to whoever you were hunting.
+  const [following, setFollowing] = useState(true)
+  const lastSeq = lastShot?.shot.seq
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new shot resumes following
+  useEffect(() => setFollowing(true), [lastSeq, yourTurn])
+
+  const pickRival = (index: PlayerIndex | null | undefined) =>
+    rivals.find((p) => p.index === index)
+  const fallback = rivals.find((p) => !p.out) ?? rivals[0]
+  const hunted = pickRival(chosen)
+  const target =
+    (!yourTurn && following && pickRival(lastShot?.target)) ||
+    (hunted && (!hunted.out || !yourTurn) ? hunted : fallback)
+
+  const aimed =
+    yourTurn &&
+    aim?.target === target.index &&
+    !hasShotAt(target, aim.at) &&
+    !target.out
+      ? aim.at
+      : null
+
+  if (view.suddenDeath && !announced) {
+    return (
+      <SuddenDeathScreen view={view} onContinue={() => setAnnounced(true)} />
+    )
+  }
+  if (view.backing?.canPick) {
+    return <BackingScreen view={view} busy={busy} act={act} />
   }
 
-  const targetCell = (coord: Coord): CellView => {
-    const key = coordKey(coord)
-    const shot = outgoing.get(key)
-    const last = lastShot?.by === view.you && isAt(lastShot?.shot, coord)
-    if (shot?.result === 'hit') {
-      return { kind: onAny(sunkTarget, key) ? 'sunk' : 'hit', last }
-    }
-    return { kind: shot ? 'miss' : 'water', last }
+  const choose = (index: PlayerIndex) => {
+    setChosen(index)
+    setFollowing(false)
+    setAim(null)
   }
 
-  const fire = (coord: Coord) => {
-    if (!outgoing.has(coordKey(coord))) onFire(coord)
+  const fire = () => {
+    if (!aimed) return
+    setChosen(target.index)
+    setAim(null)
+    void act((api) => api.fire({ target: target.index, ...aimed }))
   }
+
+  const current = turnPlayer === null ? null : players[turnPlayer]
 
   return (
-    <div className="flex flex-col gap-4">
-      <Banner tone={view.yourTurn ? 'active' : 'neutral'}>
-        {view.yourTurn ? 'Your turn — pick a square' : "Opponent's turn…"}
-      </Banner>
-      {lastShot && (
-        <p className="text-center text-sm text-slate-700">
-          {describeShot(lastShot, view.you)}
-        </p>
-      )}
-      <div className="grid gap-6 md:grid-cols-2">
-        <div>
-          <h2 className="mb-2 font-semibold">Your fleet</h2>
-          <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
-          <FleetStatus fleet={config.fleet} sunk={sunkOwn.map((s) => s.name)} />
-        </div>
-        <div>
-          <h2 className="mb-2 font-semibold">Target</h2>
+    <main className="mx-auto grid w-full max-w-md gap-x-10 gap-y-3 p-4 pb-6 md:max-w-4xl md:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <header aria-live="polite" className="min-h-16 pr-10">
+          <Heading className="text-4xl">
+            {yourTurn ? 'Your turn' : `${current?.name}'s turn`}
+          </Heading>
+          <p className="mt-1">
+            {describeLastShot(view) ?? 'Pick a rival, then pick a square.'}
+          </p>
+        </header>
+
+        <RivalTabs
+          rivals={rivals}
+          selected={target.index}
+          turnPlayer={turnPlayer}
+          onSelect={choose}
+        />
+
+        <div className="-mx-2">
           <Board
             size={config.boardSize}
-            title="Target"
-            cell={targetCell}
-            onCellClick={fire}
-            disabled={!view.yourTurn || busy}
-          />
-          <FleetStatus
-            fleet={config.fleet}
-            sunk={sunkTarget.map((s) => s.name)}
+            title={`${target.name}'s sea`}
+            cell={(coord) => {
+              if (aimed && coordKey(aimed) === coordKey(coord)) {
+                return { kind: 'aim' }
+              }
+              return boardCell(target, target.sunk, view)(coord)
+            }}
+            onCellClick={(coord) => {
+              if (!hasShotAt(target, coord)) {
+                setAim({ target: target.index, at: coord })
+              }
+            }}
+            disabled={!yourTurn || busy || target.out}
+            calm={aimed !== null}
           />
         </div>
+
+        <FireControl
+          view={view}
+          busy={busy}
+          act={act}
+          targetName={target.name}
+          aimed={aimed}
+          onFire={fire}
+        />
       </div>
-      <Panel>
-        <div className="grid grid-cols-3 gap-2 text-center text-sm">
-          <Stat label="Turn" value={String(view.turn + 1)} />
-          <Stat
-            label="Your shots"
-            value={`${view.stats.players[view.you].shots} (${view.stats.players[view.you].hits} hits)`}
-          />
-          <Stat
-            label="Their shots"
-            value={`${view.stats.players[1 - view.you].shots} (${view.stats.players[1 - view.you].hits} hits)`}
-          />
-        </div>
-      </Panel>
-    </div>
+
+      <YourFleet view={view} />
+    </main>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="text-xs uppercase tracking-wide text-slate-500">
-        {label}
-      </div>
-      <div className="font-semibold">{value}</div>
-    </div>
-  )
+function FireControl({
+  view,
+  busy,
+  act,
+  targetName,
+  aimed,
+  onFire,
+}: Props & { targetName: string; aimed: Coord | null; onFire: () => void }) {
+  const { turnPlayer, you, skipInMs, shotsLeft } = view
+  if (turnPlayer === you) {
+    const label = aimed
+      ? `Fire at ${targetName}, ${formatCoord(aimed)}`
+      : `Tap ${targetName}'s sea to aim`
+    return (
+      <>
+        {view.suddenDeath && (
+          <p className="text-center font-medium">
+            {plural(shotsLeft, 'shot')} left this turn
+          </p>
+        )}
+        <Button disabled={!aimed || busy} onClick={onFire}>
+          {label}
+        </Button>
+      </>
+    )
+  }
+  const name = turnPlayer === null ? '' : view.players[turnPlayer].name
+  if (skipInMs === 0) {
+    return (
+      <Button disabled={busy} onClick={() => void act((api) => api.skip())}>
+        Skip {name}, they have gone quiet
+      </Button>
+    )
+  }
+  return <Button disabled>Waiting for {name}</Button>
 }
 
-function FleetStatus({
-  fleet,
-  sunk,
+function RivalTabs({
+  rivals,
+  selected,
+  turnPlayer,
+  onSelect,
 }: {
-  fleet: GameResponse['config']['fleet']
-  sunk: string[]
+  rivals: PublicPlayer[]
+  selected: PlayerIndex
+  turnPlayer: PlayerIndex | null
+  onSelect: (index: PlayerIndex) => void
 }) {
   return (
-    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-      {fleet.map((spec) => (
-        <li
-          key={spec.name}
-          className={
-            sunk.includes(spec.name) ? 'text-slate-400 line-through' : ''
-          }
+    <fieldset className="grid grid-cols-5 gap-1.5">
+      <legend className="sr-only">Choose whose sea to look at</legend>
+      {rivals.map((p) => (
+        <button
+          key={p.index}
+          type="button"
+          aria-pressed={p.index === selected}
+          onClick={() => onSelect(p.index)}
+          className={`flex min-h-20 min-w-0 cursor-pointer flex-col items-center justify-between gap-1 rounded-xl border border-line bg-white px-1 py-2 outline-accent focus-visible:outline-2 aria-pressed:border-accent aria-pressed:bg-tint ${p.out ? 'opacity-60' : ''}`}
         >
-          {spec.name} ({spec.size})
-        </li>
+          <Flag
+            player={p.index}
+            className={`w-9 ${p.index === turnPlayer ? 'ring-2 ring-accent ring-offset-2' : ''}`}
+          />
+          <span
+            className={`w-full truncate text-center text-sm font-medium ${p.out ? 'line-through' : ''}`}
+          >
+            {p.name}
+          </span>
+          <span className="text-xs leading-none text-muted">
+            {p.out ? 'Out' : plural(p.shipsLeft, 'ship')}
+          </span>
+        </button>
       ))}
-    </ul>
+    </fieldset>
   )
 }
 
-function describeShot(
-  { by, shot }: NonNullable<GameResponse['lastShot']>,
-  you: GameResponse['you'],
-): string {
-  const who = by === you ? 'You' : 'Opponent'
-  const where = formatCoord(shot)
-  if (shot.sunk) {
-    return by === you
-      ? `You fired at ${where} and sank their ${shot.sunk}!`
-      : `Opponent fired at ${where} and sank your ${shot.sunk}.`
+function YourFleet({ view }: { view: GameView }) {
+  const { you, players, config, backing } = view
+  const me = players[you]
+  const cell = boardCell(me, me.sunk, view, view.yourFleet ?? [])
+  const pick = backing?.pick
+  const sunk = new Set(me.sunk.map((s) => s.name))
+
+  return (
+    <aside className="flex items-start gap-4 md:flex-col md:pt-20">
+      <div className="w-24 shrink-0 md:w-full md:max-w-72">
+        <MiniBoard size={config.boardSize} cell={cell} />
+      </div>
+      <div className="min-w-0">
+        <h2 className="text-lg font-medium">Your fleet</h2>
+        {backing && pick != null ? (
+          <p>
+            Sunk, but still scoring. You are backing {players[pick].name}:{' '}
+            {plural(backing.points, 'point')} so far.
+          </p>
+        ) : (
+          <ul className="text-sm">
+            {config.fleet.map(({ name }) => (
+              <li
+                key={name}
+                className={sunk.has(name) ? 'text-muted line-through' : ''}
+              >
+                {name}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function hasShotAt(player: PublicPlayer, coord: Coord): boolean {
+  return player.incoming.some((s) => coordKey(s) === coordKey(coord))
+}
+
+function boardCell(
+  player: PublicPlayer,
+  sunk: PlacedShip[],
+  view: GameView,
+  fleet: PlacedShip[] = [],
+) {
+  const shots = new Map(player.incoming.map((s) => [coordKey(s), s]))
+  const cellsOf = (ships: PlacedShip[]) =>
+    new Set(ships.flatMap((s) => s.cells.map(coordKey)))
+  const sunkCells = cellsOf(sunk)
+  const shipCells = cellsOf(fleet)
+  return (coord: Coord): CellView => {
+    const key = coordKey(coord)
+    const shot = shots.get(key)
+    if (!shot) return { kind: shipCells.has(key) ? 'ship' : 'water' }
+    return {
+      kind: sunkCells.has(key) ? 'sunk' : shot.result,
+      last: shot.seq === view.lastShot?.shot.seq,
+    }
   }
-  return `${who} fired at ${where}: ${shot.result === 'hit' ? 'hit!' : 'miss.'}`
-}
-
-function indexShots(shots: Shot[]): Map<string, Shot> {
-  return new Map(shots.map((s) => [coordKey(s), s]))
-}
-
-function onAny(ships: PlacedShip[], key: string): boolean {
-  return ships.some((s) => s.cells.some((c) => coordKey(c) === key))
-}
-
-function isAt(shot: Shot | undefined, coord: Coord): boolean {
-  return shot !== undefined && coordKey(shot) === coordKey(coord)
 }

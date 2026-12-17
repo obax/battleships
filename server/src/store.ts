@@ -1,6 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { SeriesTally } from '@battleships/shared/types'
-import type { GameState } from './game/types'
+import { type GameState, STATE_VERSION } from './game/types'
 
 /**
  * SQLite persistence. Each game is a versioned JSON blob plus a few columns
@@ -12,7 +11,8 @@ export interface Store {
   saveGame(state: GameState, now: number): void
   getGame(id: string): GameState | null
   nextGameNumber(seriesId: string): number
-  seriesTally(seriesId: string): SeriesTally
+  /** Games won in a series, keyed by player token. */
+  seriesWins(seriesId: string): Map<string, number>
   close(): void
 }
 
@@ -54,14 +54,19 @@ export function openStore(path: string): Store {
     UPDATE games SET phase = ?, winner = ?, version = ?, state = ?, updated_at = ?
     WHERE id = ?
   `)
-  const selectGame = db.prepare('SELECT state FROM games WHERE id = ?')
+  const selectGame = db.prepare(
+    'SELECT state FROM games WHERE id = ? AND version = ?',
+  )
   const selectMaxNumber = db.prepare(
     'SELECT COALESCE(MAX(game_number), 0) AS n FROM games WHERE series_id = ?',
   )
-  const selectTally = db.prepare(`
-    SELECT winner, COUNT(*) AS n FROM games
-    WHERE series_id = ? AND phase = 'finished'
-    GROUP BY winner
+  // Seats can change between games, so wins are counted by token, not index.
+  const selectWins = db.prepare(`
+    SELECT json_extract(state, '$.players[' || winner || '].token') AS token,
+      COUNT(*) AS n
+    FROM games
+    WHERE series_id = ? AND phase = 'finished' AND version = ?
+    GROUP BY token
   `)
 
   return {
@@ -92,21 +97,21 @@ export function openStore(path: string): Store {
       )
     },
     getGame(id) {
-      const row = selectGame.get(id) as { state: string } | undefined
+      const row = selectGame.get(id, STATE_VERSION) as
+        | { state: string }
+        | undefined
       return row ? (JSON.parse(row.state) as GameState) : null
     },
     nextGameNumber(seriesId) {
       const row = selectMaxNumber.get(seriesId) as { n: number }
       return row.n + 1
     },
-    seriesTally(seriesId) {
-      const rows = selectTally.all(seriesId) as { winner: number; n: number }[]
-      const tally: SeriesTally = { games: 0, wins: [0, 0] }
-      for (const row of rows) {
-        tally.games += row.n
-        if (row.winner === 0 || row.winner === 1) tally.wins[row.winner] = row.n
-      }
-      return tally
+    seriesWins(seriesId) {
+      const rows = selectWins.all(seriesId, STATE_VERSION) as {
+        token: string
+        n: number
+      }[]
+      return new Map(rows.map((r) => [r.token, r.n]))
     },
     close() {
       db.close()
