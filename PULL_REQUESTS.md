@@ -2,8 +2,8 @@
 
 The work was split into four pull requests, each building on the one before it. All four are merged. Each one passes lint, type checks, tests and the client build on its own, so they can still be read in order.
 
-| Order | Pull request                                                | Branch                | Size   |
-| ----- | ----------------------------------------------------------- | --------------------- | ------ |
+| Order | Pull request                                                          | Branch                | Size   |
+| ----- | --------------------------------------------------------------------- | --------------------- | ------ |
 | 1     | [Checks and dependencies](https://github.com/obax/battleships/pull/1) | `ci-and-dependencies` | Small  |
 | 2     | [Multiplayer game](https://github.com/obax/battleships/pull/2)        | `multiplayer-game`    | Large  |
 | 3     | [Leaderboard](https://github.com/obax/battleships/pull/3)             | `leaderboard`         | Medium |
