@@ -5,8 +5,10 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app'
 import { openStore } from './store'
 
-const PORT = 8787
-const dbPath = path.resolve(import.meta.dirname, '../data/battleships.db')
+const PORT = Number(process.env.PORT ?? 8787)
+const dbPath =
+  process.env.DATABASE_PATH ??
+  path.resolve(import.meta.dirname, '../data/battleships.db')
 const clientDist = path.resolve(import.meta.dirname, '../../client/dist')
 
 const app = createApp({ store: openStore(dbPath) })
