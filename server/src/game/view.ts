@@ -1,64 +1,72 @@
-import type { GameView, ViewStatus } from '@battleships/shared/api'
+import type { GameView } from '@battleships/shared/api'
 import { sunkShips } from '@battleships/shared/board'
-import type { PlayerIndex, Shot } from '@battleships/shared/types'
-import { opponentOf, playerToMove } from './game'
-import { gameStats } from './stats'
+import {
+  IDLE_SKIP_MS,
+  type PlayerIndex,
+  POINTS,
+} from '@battleships/shared/types'
+import { canPick, shipsLeft } from './game'
+import { finalStandings, shotsInOrder } from './stats'
 import type { GameState } from './types'
 
+/**
+ * What `you` may see. Every field is copied out by name, so a new secret on
+ * the state stays secret until someone chooses to publish it here.
+ */
 export function viewFor(
   state: GameState,
   you: PlayerIndex,
   now: number,
+  winsByToken: ReadonlyMap<string, number> = new Map(),
 ): GameView {
   const me = state.players[you]
-  const them = state.players[opponentOf(you)]
-  const mover = playerToMove(state)
-  const allShots = [...me.shots, ...them.shots]
-  const last = allShots.reduce<Shot | null>(
-    (best, s) => (best === null || s.seq > best.seq ? s : best),
-    null,
-  )
+  const last = shotsInOrder(state).at(-1)
 
   return {
     id: state.id,
-    seriesId: state.seriesId,
     gameNumber: state.gameNumber,
     phase: state.phase,
-    status: statusFor(state, you),
     config: state.config,
     you,
-    yourTurn: mover === you,
-    ownBoard: { fleet: me.fleet, incoming: them.shots },
-    targetBoard: {
-      shots: me.shots,
-      sunk: them.fleet ? sunkShips(them.fleet, me.shots) : [],
-    },
-    opponent: { joined: them.joined, ready: them.fleet !== null },
-    lastShot:
-      last === null
+    yourFleet: me.fleet,
+    players: state.players.map((p, index) => ({
+      index,
+      name: p.name,
+      host: index === 0,
+      ready: p.fleet !== null,
+      out: p.outAt !== null,
+      incoming: p.incoming,
+      sunk: p.fleet ? sunkShips(p.fleet, p.incoming) : [],
+      shipsLeft: shipsLeft(p),
+      wins: winsByToken.get(p.token) ?? 0,
+    })),
+    turnPlayer: state.turnPlayer,
+    shotsLeft: state.shotsLeft,
+    suddenDeath: state.suddenDeath,
+    skipInMs:
+      state.turnPlayer === null
         ? null
-        : { by: me.shots.includes(last) ? you : opponentOf(you), shot: last },
-    turn: state.turn,
-    winner: state.winner,
-    startedAt: state.startedAt,
-    finishedAt: state.finishedAt,
+        : Math.max(0, state.activeAt + IDLE_SKIP_MS - now),
+    lastShot: last
+      ? {
+          target: state.players.findIndex((p) => p.incoming.includes(last)),
+          shot: last,
+        }
+      : null,
+    backing:
+      me.outAt === null
+        ? null
+        : {
+            pick: me.backing,
+            canPick: canPick(state, you),
+            points: me.backedSinkings * POINTS.backedSinking,
+          },
+    standings: state.phase === 'finished' ? finalStandings(state) : null,
+    turns: state.turn,
+    durationMs:
+      state.startedAt === null
+        ? 0
+        : (state.finishedAt ?? now) - state.startedAt,
     nextGameId: state.nextGameId,
-    stats: gameStats(state, now),
-  }
-}
-
-function statusFor(state: GameState, you: PlayerIndex): ViewStatus {
-  switch (state.phase) {
-    case 'waiting':
-      return 'waiting_for_opponent'
-    case 'placing':
-      return state.players[you].fleet
-        ? 'waiting_for_placement'
-        : 'place_your_ships'
-    case 'p1_turn':
-    case 'p2_turn':
-      return playerToMove(state) === you ? 'your_turn' : 'their_turn'
-    case 'finished':
-      return state.winner === you ? 'you_won' : 'you_lost'
   }
 }

@@ -6,26 +6,39 @@ import type {
   Shot,
 } from '@battleships/shared/types'
 
+export const STATE_VERSION = 2
+
 export interface PlayerState {
   token: string
-  /** True once the player has opened their link. */
-  joined: boolean
+  name: string
   /** Null until the player has confirmed their placement. */
   fleet: PlacedShip[] | null
-  /** Shots this player has fired at the opponent. */
-  shots: Shot[]
+  /** Shots fired at this player by anyone. */
+  incoming: Shot[]
+  /** The `seq` of the shot that sank the last ship, or null while afloat. */
+  outAt: number | null
+  /** The surviving captain this knocked-out player is secretly backing. */
+  backing: PlayerIndex | null
+  backedSinkings: number
 }
 
 export interface GameState {
-  version: 1
+  version: typeof STATE_VERSION
   id: string
   seriesId: string
   /** 1-based position of this game within its series. */
   gameNumber: number
   config: GameConfig
   phase: Phase
-  players: [PlayerState, PlayerState]
-  startingPlayer: PlayerIndex
+  /** In joining order. Seat 0 is the host. */
+  players: PlayerState[]
+  /** Who should open the firing if they are seated, else the host. */
+  firstTurnToken: string | null
+  turnPlayer: PlayerIndex | null
+  shotsLeft: number
+  suddenDeath: boolean
+  /** When the current player was last known to be active. */
+  activeAt: number
   /** Number of completed turns. */
   turn: number
   shotCount: number
