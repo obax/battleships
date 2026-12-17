@@ -1,13 +1,13 @@
 # Pull requests
 
-The work is split into four branches. Each builds on the one before it, and each passes lint, type checks, tests and the client build on its own. Review and merge them in order.
+The work was split into four pull requests, each building on the one before it. All four are merged. Each one passes lint, type checks, tests and the client build on its own, so they can still be read in order.
 
-| Order | Branch                | Into                  | Size   |
-| ----- | --------------------- | --------------------- | ------ |
-| 1     | `ci-and-dependencies` | `main`                | Small  |
-| 2     | `multiplayer-game`    | `ci-and-dependencies` | Large  |
-| 3     | `leaderboard`         | `multiplayer-game`    | Medium |
-| 4     | `demo-recording`      | `leaderboard`         | Small  |
+| Order | Pull request                                                | Branch                | Size   |
+| ----- | ----------------------------------------------------------- | --------------------- | ------ |
+| 1     | [Checks and dependencies](https://github.com/obax/battleships/pull/1) | `ci-and-dependencies` | Small  |
+| 2     | [Multiplayer game](https://github.com/obax/battleships/pull/2)        | `multiplayer-game`    | Large  |
+| 3     | [Leaderboard](https://github.com/obax/battleships/pull/3)             | `leaderboard`         | Medium |
+| 4     | [Demo recording](https://github.com/obax/battleships/pull/4)          | `demo-recording`      | Small  |
 
 ## 1. Run checks on every pull request and update dependencies
 
