@@ -4,15 +4,17 @@ interface ButtonProps {
   children: ReactNode
   onClick?: () => void
   disabled?: boolean
-  variant?: 'primary' | 'secondary'
+  variant?: 'primary' | 'secondary' | 'inverse'
   type?: 'button' | 'submit'
+  className?: string
 }
 
 const VARIANTS = {
   primary:
-    'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300 disabled:cursor-not-allowed',
+    'min-h-14 bg-ink text-paper text-lg disabled:bg-panel disabled:text-muted',
   secondary:
-    'bg-white text-slate-800 border border-slate-300 hover:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed',
+    'min-h-12 border border-line bg-white text-ink enabled:hover:border-ink disabled:text-muted',
+  inverse: 'min-h-14 bg-paper text-ink text-lg',
 }
 
 export function Button({
@@ -21,46 +23,54 @@ export function Button({
   disabled,
   variant = 'primary',
   type = 'button',
+  className = '',
 }: ButtonProps) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${VARIANTS[variant]}`}
+      className={`flex touch-manipulation items-center justify-center rounded-full px-5 font-medium outline-offset-2 outline-accent transition-colors focus-visible:outline-3 enabled:cursor-pointer disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
     >
       {children}
     </button>
   )
 }
 
-export function Panel({ children }: { children: ReactNode }) {
+/** Page heading, closed with the accent full stop. */
+export function Heading({
+  children,
+  className = 'text-4xl',
+}: {
+  children: ReactNode
+  className?: string
+}) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <h1
+      className={`font-medium leading-[1.06] tracking-[-0.035em] text-balance ${className}`}
+    >
       {children}
-    </div>
+      <span className="text-(--grid-accent)">.</span>
+    </h1>
   )
 }
 
-export function Banner({
-  children,
-  tone = 'neutral',
-}: {
-  children: ReactNode
-  tone?: 'neutral' | 'active' | 'good' | 'bad'
-}) {
-  const tones = {
-    neutral: 'bg-slate-200 text-slate-800',
-    active: 'bg-amber-100 text-amber-900 border border-amber-300',
-    good: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
-    bad: 'bg-rose-100 text-rose-900 border border-rose-300',
-  }
+/** The standard phone-first page: one column, main action at the bottom. */
+export function Page({ children }: { children: ReactNode }) {
   return (
-    <output
-      aria-live="polite"
-      className={`block rounded-md px-4 py-3 text-center text-lg font-semibold ${tones[tone]}`}
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 p-4 pb-6">
+      {children}
+    </main>
+  )
+}
+
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="alert"
+      className="rounded-xl border border-danger/30 bg-white px-4 py-3 text-danger"
     >
       {children}
-    </output>
+    </p>
   )
 }

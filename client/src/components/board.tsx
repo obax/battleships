@@ -1,18 +1,19 @@
 import { formatCoord } from '@battleships/shared/board'
 import type { Coord } from '@battleships/shared/types'
+import { BoardGrid, STAR_PATH } from './grid-lines'
 
 export type CellKind =
   | 'water'
   | 'ship'
+  | 'selected'
+  | 'aim'
   | 'hit'
   | 'miss'
   | 'sunk'
-  | 'preview'
-  | 'preview-bad'
 
 export interface CellView {
   kind: CellKind
-  /** Highlight as the most recent shot. */
+  /** The most recent shot, which pops into place. */
   last?: boolean
 }
 
@@ -22,24 +23,19 @@ interface BoardProps {
   cell: (coord: Coord) => CellView
   /** When set, cells are buttons; otherwise the board is read-only. */
   onCellClick?: (coord: Coord) => void
-  onCellHover?: (coord: Coord | null) => void
   disabled?: boolean
+  /** Hide the travelling pulses, so nothing moves while a player aims. */
+  calm?: boolean
 }
 
 const CELL_CLASSES: Record<CellKind, string> = {
-  water: 'bg-water',
-  ship: 'bg-ship',
-  hit: 'bg-hit text-white',
-  miss: 'bg-water text-miss',
-  sunk: 'bg-sunk text-white',
-  preview: 'bg-preview',
-  'preview-bad': 'bg-preview-bad',
-}
-
-const CELL_MARKS: Partial<Record<CellKind, string>> = {
-  hit: '✕',
-  sunk: '✕',
-  miss: '•',
+  water: '',
+  ship: 'bg-hull',
+  selected: 'bg-accent/45',
+  aim: 'bg-tint ring-2 ring-accent ring-inset',
+  hit: 'bg-accent text-white',
+  miss: '',
+  sunk: 'bg-ink text-accent-on-ink',
 }
 
 export function Board({
@@ -47,94 +43,111 @@ export function Board({
   title,
   cell,
   onCellClick,
-  onCellHover,
   disabled = false,
+  calm = false,
 }: BoardProps) {
   const indices = Array.from({ length: size }, (_, i) => i)
-  const interactive = onCellClick !== undefined && !disabled
+  const columns = { gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }
+  const rows = { gridTemplateRows: `repeat(${size}, minmax(0, 1fr))` }
 
   return (
     <section
       aria-label={title}
-      className={
-        disabled ? 'opacity-60 transition-opacity' : 'transition-opacity'
-      }
-      onMouseLeave={() => onCellHover?.(null)}
+      className="grid grid-cols-[1rem_minmax(0,1fr)] font-mono text-xs text-muted select-none"
     >
-      <div
-        className="grid gap-0.5 select-none"
-        style={{
-          gridTemplateColumns: `1.5rem repeat(${size}, minmax(0, 1fr))`,
-        }}
-      >
-        <div />
-        {indices.map((col) => (
-          <div key={col} className="text-center text-xs text-slate-500">
-            {col + 1}
-          </div>
+      <div aria-hidden="true" className="col-start-2 grid" style={columns}>
+        {indices.map((i) => (
+          <span key={i} className="pb-0.5 text-center">
+            {i + 1}
+          </span>
         ))}
-        {indices.map((row) => (
-          <Row
-            key={row}
-            row={row}
-            cols={indices}
-            cell={cell}
-            interactive={interactive}
-            onCellClick={onCellClick}
-            onCellHover={onCellHover}
-          />
+      </div>
+      <div aria-hidden="true" className="col-start-1 grid" style={rows}>
+        {indices.map((i) => (
+          <span key={i} className="flex items-center">
+            {String.fromCharCode(65 + i)}
+          </span>
         ))}
+      </div>
+      <div className="relative border border-line bg-paper">
+        <div className="grid" style={columns}>
+          {indices.flatMap((row) =>
+            indices.map((col) => {
+              const coord = { row, col }
+              const { kind, last } = cell(coord)
+              const label = formatCoord(coord)
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={kind === 'water' ? label : `${label}, ${kind}`}
+                  disabled={disabled || !onCellClick}
+                  onClick={() => onCellClick?.(coord)}
+                  className={`flex aspect-square touch-manipulation items-center justify-center outline-accent-strong focus-visible:z-10 focus-visible:outline-2 enabled:cursor-pointer ${CELL_CLASSES[kind]} ${kind === 'water' ? 'enabled:hover:bg-tint' : ''}`}
+                >
+                  <Mark kind={kind} last={last ?? false} />
+                </button>
+              )
+            }),
+          )}
+        </div>
+        <BoardGrid size={size} calm={calm} />
       </div>
     </section>
   )
 }
 
-interface RowProps {
-  row: number
-  cols: number[]
-  cell: BoardProps['cell']
-  interactive: boolean
-  onCellClick?: BoardProps['onCellClick']
-  onCellHover?: BoardProps['onCellHover']
+function Mark({ kind, last }: { kind: CellKind; last: boolean }) {
+  const pop = last ? 'animate-pop' : ''
+  if (kind === 'hit' || kind === 'sunk') {
+    return (
+      <svg aria-hidden="true" viewBox="-8 -8 16 16" className={`w-2/3 ${pop}`}>
+        <path d={STAR_PATH} fill="currentColor" />
+      </svg>
+    )
+  }
+  if (kind === 'miss') {
+    return (
+      <span
+        className={`rounded-full bg-muted ${last ? 'size-3 ring-4 ring-muted/20' : 'size-2'} ${pop}`}
+      />
+    )
+  }
+  if (kind === 'aim') return <span className="size-3 rounded-full bg-accent" />
+  return null
 }
 
-function Row({
-  row,
-  cols,
+const MINI_CLASSES: Partial<Record<CellKind, string>> = {
+  ship: 'bg-hull',
+  hit: 'bg-accent',
+  sunk: 'bg-ink',
+  miss: 'bg-muted/50',
+}
+
+/** A glanceable board for small spaces; the caller describes it in words. */
+export function MiniBoard({
+  size,
   cell,
-  interactive,
-  onCellClick,
-  onCellHover,
-}: RowProps) {
+}: {
+  size: number
+  cell: BoardProps['cell']
+}) {
   return (
-    <>
-      <div className="flex items-center justify-center text-xs text-slate-500">
-        {String.fromCharCode(65 + row)}
-      </div>
-      {cols.map((col) => {
-        const coord = { row, col }
-        const { kind, last } = cell(coord)
-        const classes = [
-          'aspect-square rounded-sm flex items-center justify-center text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          CELL_CLASSES[kind],
-          last ? 'ring-2 ring-focus ring-inset' : '',
-          interactive ? 'cursor-pointer hover:brightness-90' : 'cursor-default',
-        ].join(' ')
+    <div
+      aria-hidden="true"
+      className="grid gap-px border border-line bg-line"
+      style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}
+    >
+      {Array.from({ length: size * size }, (_, i) => {
+        const coord = { row: Math.floor(i / size), col: i % size }
+        const { kind } = cell(coord)
         return (
-          <button
-            key={col}
-            type="button"
-            aria-label={formatCoord(coord)}
-            className={classes}
-            disabled={!interactive}
-            onClick={() => onCellClick?.(coord)}
-            onMouseEnter={() => onCellHover?.(coord)}
-            onFocus={() => onCellHover?.(coord)}
-          >
-            {CELL_MARKS[kind]}
-          </button>
+          <span
+            key={formatCoord(coord)}
+            className={`aspect-square ${MINI_CLASSES[kind] ?? 'bg-paper'}`}
+          />
         )
       })}
-    </>
+    </div>
   )
 }

@@ -1,9 +1,11 @@
 import type {
-  CreateGameResponse,
-  GameResponse,
-  RematchResponse,
+  CreateGameRequest,
+  FireRequest,
+  GameView,
+  InviteResponse,
+  SeatResponse,
 } from '@battleships/shared/api'
-import type { Coord, Placement } from '@battleships/shared/types'
+import type { Placement, PlayerIndex } from '@battleships/shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -34,31 +36,36 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-function gameUrl(id: string, token: string, action = '') {
-  return `/api/games/${id}${action}?p=${encodeURIComponent(token)}`
+function post<T>(path: string, body?: unknown) {
+  return request<T>(path, {
+    method: 'POST',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
 }
 
 export const api = {
-  createGame: () =>
-    request<CreateGameResponse>('/api/games', { method: 'POST' }),
-
-  getGame: (id: string, token: string) =>
-    request<GameResponse>(gameUrl(id, token)),
-
-  place: (id: string, token: string, placements: Placement[]) =>
-    request<GameResponse>(gameUrl(id, token, '/place'), {
-      method: 'POST',
-      body: JSON.stringify({ placements }),
-    }),
-
-  fire: (id: string, token: string, target: Coord) =>
-    request<GameResponse>(gameUrl(id, token, '/fire'), {
-      method: 'POST',
-      body: JSON.stringify(target),
-    }),
-
-  rematch: (id: string, token: string) =>
-    request<RematchResponse>(gameUrl(id, token, '/rematch'), {
-      method: 'POST',
-    }),
+  createGame: (body: CreateGameRequest) =>
+    post<SeatResponse>('/api/games', body),
+  invite: (id: string) => request<InviteResponse>(`/api/games/${id}/invite`),
+  join: (id: string, name: string) =>
+    post<SeatResponse>(`/api/games/${id}/join`, { name }),
 }
+
+/** Every call that needs a seat, bound to one player's game and token. */
+export function seatApi(id: string, token: string) {
+  const url = (action = '') =>
+    `/api/games/${id}${action}?p=${encodeURIComponent(token)}`
+  return {
+    get: () => request<GameView>(url()),
+    place: (placements: Placement[]) =>
+      post<GameView>(url('/place'), { placements }),
+    remove: (player: PlayerIndex) => post<GameView>(url('/remove'), { player }),
+    start: () => post<GameView>(url('/start')),
+    fire: (shot: FireRequest) => post<GameView>(url('/fire'), shot),
+    skip: () => post<GameView>(url('/skip')),
+    back: (player: PlayerIndex) => post<GameView>(url('/back'), { player }),
+    rematch: () => post<SeatResponse>(url('/rematch')),
+  }
+}
+
+export type SeatApi = ReturnType<typeof seatApi>
