@@ -109,6 +109,7 @@ battleships/
 │       ├── pages/                # Start, join, game page, development page
 │       │   └── screens/          # One per stage of the game
 │       └── components/           # Boards and reusable UI
+├── demo/                         # Recorded six-player walkthrough
 ├── PRODUCT.md                    # Product and design decisions
 ├── package.json                  # npm workspaces and root scripts
 └── README.md
@@ -122,7 +123,8 @@ This is the starting layout. You can change it where it helps your implementatio
 
 - Node.js **22.13 or later** and npm.
 
-No API keys or environment variables are required. SQLite is provided by
+No API keys or environment variables are required. `PORT` and `DATABASE_PATH`
+optionally override where the server listens and stores its data. SQLite is provided by
 Node's built-in `node:sqlite` module.
 
 ### Install and Run
@@ -178,6 +180,19 @@ frontend and API from the same process.
 
 In development the start screen also has **Test with 2** and **Test with 6**,
 which open every player's view side by side at `/dev/:id`.
+
+### Recording the Demo
+
+```bash
+npx playwright install chromium   # once
+npm run demo
+npx playwright show-trace demo/output/six-players-trace.zip
+```
+
+This plays a six-player game with all six phones on screen, and saves a
+narrated trace in `demo/output`. `npm run demo -- --video` saves it as an MP4
+instead, which needs ffmpeg. It uses its own port and an
+in-memory database.
 
 ## Where to Add Code
 
@@ -272,4 +287,4 @@ A game moves through three phases: `lobby`, `playing` and `finished`.
 - **Backend:** TypeScript, Node.js, Hono, Zod, SQLite (`node:sqlite`).
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS.
 - **Shared code:** npm workspaces and `@battleships/shared`.
-- **Testing and tooling:** Vitest, Testing Library, Biome.
+- **Testing and tooling:** Vitest, Testing Library, Biome, Playwright (demo only).
