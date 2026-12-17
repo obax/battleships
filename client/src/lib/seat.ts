@@ -4,6 +4,8 @@
  */
 const key = (gameId: string) => `battleships:seat:${gameId}`
 const NAME_KEY = 'battleships:name'
+const EMAIL_KEY = 'battleships:email'
+const RANKED_KEY = 'battleships:ranked-token'
 
 export function rememberSeat(gameId: string, path: string) {
   localStorage.setItem(key(gameId), path)
@@ -26,4 +28,24 @@ export function rememberName(name: string) {
 
 export function recallName(): string {
   return localStorage.getItem(NAME_KEY) ?? ''
+}
+
+/** Prefills the email next time; clearing the field forgets it. */
+export function rememberEmail(email: string, token: string) {
+  if (email) {
+    localStorage.setItem(EMAIL_KEY, email)
+    localStorage.setItem(RANKED_KEY, token)
+  } else {
+    localStorage.removeItem(EMAIL_KEY)
+    localStorage.removeItem(RANKED_KEY)
+  }
+}
+
+export function recallEmail(): string {
+  return localStorage.getItem(EMAIL_KEY) ?? ''
+}
+
+/** A seat this browser played with an email, to find its leaderboard entry. */
+export function recallRankedToken(): string | null {
+  return localStorage.getItem(RANKED_KEY)
 }

@@ -1,6 +1,7 @@
 import type {
   GameView,
   InviteResponse,
+  LeaderboardEntry,
   SeatResponse,
 } from '@battleships/shared/api'
 import { IDLE_SKIP_MS } from '@battleships/shared/types'
@@ -207,5 +208,88 @@ describe('finishing and rematching', () => {
     }
     const begun = (await call(at(next[0], '/start'))).body
     expect(begun.turnPlayer).toBe(order.indexOf(lastPlace))
+  })
+})
+
+describe('the leaderboard', () => {
+  const board = async (token = '') => {
+    const res = await app.request(`/api/leaderboard?p=${token}`)
+    return (await res.json()) as LeaderboardEntry[]
+  }
+  async function ready(emails: (string | undefined)[]) {
+    const [first, ...rest] = emails
+    const create = { name: 'P0', mode: 'quick', email: first }
+    const seats = [(await call<SeatResponse>('', create)).body]
+    for (const [i, email] of rest.entries()) {
+      const body = { name: `P${i + 1}`, email }
+      seats.push((await call<SeatResponse>(`/${seats[0].id}/join`, body)).body)
+    }
+    await begin(seats)
+    return seats
+  }
+  async function begin(seats: SeatResponse[]) {
+    for (const seat of seats) {
+      await call(at(seat, '/place'), { placements: ROW_FLEET })
+    }
+    await call(at(seats[0], '/start'))
+  }
+
+  it('ranks only players who gave an email, once the game is over', async () => {
+    const seats = await ready(['a@example.com', undefined, 'c@example.com'])
+    expect(await board()).toEqual([])
+    const final = await playToEnd(seats)
+    const points = (i: number) =>
+      final.standings?.find((s) => s.player === i)?.points
+    expect(await board(seats[2].token)).toEqual([
+      {
+        rank: 1,
+        name: 'P0',
+        games: 1,
+        wins: 1,
+        points: points(0),
+        you: false,
+      },
+      {
+        rank: 2,
+        name: 'P2',
+        games: 1,
+        wins: 0,
+        points: points(2),
+        you: true,
+      },
+    ])
+  })
+
+  it('adds up one person’s games across rematches and new seats', async () => {
+    const seats = await ready(['a@example.com', undefined])
+    await playToEnd(seats)
+    const next: SeatResponse[] = []
+    for (const seat of seats) {
+      next.push((await call<SeatResponse>(at(seat, '/rematch'))).body)
+    }
+    await begin(next)
+    await playToEnd(next)
+    await playToEnd(await ready([' A@Example.com ', undefined]))
+    const entries = await board()
+    expect(entries).toHaveLength(1)
+    expect(entries[0].games).toBe(3)
+  })
+
+  it('counts one email in two seats as a single game', async () => {
+    await playToEnd(await ready(['a@example.com', 'a@example.com']))
+    expect(await board()).toMatchObject([{ games: 1, wins: 1 }])
+  })
+
+  it('gives nothing away to someone who only types in an email', async () => {
+    await playToEnd(await ready(['a@example.com', undefined]))
+    const before = await board()
+    const body = { name: 'Loser', mode: 'quick', email: 'a@example.com' }
+    const intruder = (await call<SeatResponse>('', body)).body
+    expect(await board(intruder.token)).toEqual(before)
+  })
+
+  it('refuses something that is not an email', async () => {
+    const res = await call('', { name: 'X', mode: 'quick', email: 'nope' })
+    expect(res.status).toBe(400)
   })
 })

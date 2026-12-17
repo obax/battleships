@@ -27,11 +27,19 @@ export interface AppDeps {
 }
 
 const nameField = z.string().trim().min(1).max(MAX_NAME_LENGTH)
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email('Check the email address, or leave it empty'))
+  .optional()
 const createBody = z.object({
   name: nameField,
+  email: emailField,
   mode: z.enum(['quick', 'classic']),
 })
-const joinBody = z.object({ name: nameField })
+const joinBody = z.object({ name: nameField, email: emailField })
 const seatBody = z.object({ player: z.int() })
 
 const placeBody = z.object({
@@ -101,7 +109,14 @@ export function createApp({
     const { state, player } = authenticate(id, token)
     const t = now()
     const next = applyEvent(state, event(player), t)
-    store.saveGame(next, t)
+    const justFinished = next.phase === 'finished' && state.phase !== 'finished'
+    const standings = justFinished ? finalStandings(next) : []
+    const results = standings.map((s) => ({
+      token: next.players[s.player].token,
+      won: s.player === next.winner,
+      points: s.points,
+    }))
+    store.saveGame(next, t, results)
     return respond(next, player)
   }
 
@@ -110,7 +125,7 @@ export function createApp({
   }
 
   app.post('/api/games', async (c) => {
-    const { name, mode } = createBody.parse(await c.req.json())
+    const { name, email, mode } = createBody.parse(await c.req.json())
     const t = now()
     const seriesId = newId()
     const token = newId(12)
@@ -124,10 +139,16 @@ export function createApp({
     })
     store.createSeries(seriesId, t)
     store.insertGame(state, t)
+    if (email) store.linkCaptain(token, email, name)
     return c.json(seat(state.id, token), 201)
   })
 
-  // The only read that needs no token: it is what the invite link opens.
+  // Open to anyone. A token only marks which entry is the caller's.
+  app.get('/api/leaderboard', (c) =>
+    c.json(store.leaderboard(c.req.query('p'))),
+  )
+
+  // Needs no token: it is what the invite link opens.
   app.get('/api/games/:id/invite', (c) => {
     const state = findGame(c.req.param('id'))
     const full = state.players.length >= MAX_PLAYERS
@@ -141,11 +162,12 @@ export function createApp({
   })
 
   app.post('/api/games/:id/join', async (c) => {
-    const { name } = joinBody.parse(await c.req.json())
+    const { name, email } = joinBody.parse(await c.req.json())
     const state = findGame(c.req.param('id'))
     const token = newId(12)
     const t = now()
     store.saveGame(applyEvent(state, { type: 'join', token, name }, t), t)
+    if (email) store.linkCaptain(token, email, name)
     return c.json(seat(state.id, token), 201)
   })
 

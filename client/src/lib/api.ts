@@ -3,6 +3,8 @@ import type {
   FireRequest,
   GameView,
   InviteResponse,
+  JoinRequest,
+  LeaderboardEntry,
   SeatResponse,
 } from '@battleships/shared/api'
 import type { Placement, PlayerIndex } from '@battleships/shared/types'
@@ -47,8 +49,12 @@ export const api = {
   createGame: (body: CreateGameRequest) =>
     post<SeatResponse>('/api/games', body),
   invite: (id: string) => request<InviteResponse>(`/api/games/${id}/invite`),
-  join: (id: string, name: string) =>
-    post<SeatResponse>(`/api/games/${id}/join`, { name }),
+  join: (id: string, body: JoinRequest) =>
+    post<SeatResponse>(`/api/games/${id}/join`, body),
+  leaderboard: (token: string | null) =>
+    request<LeaderboardEntry[]>(
+      `/api/leaderboard${token ? `?p=${encodeURIComponent(token)}` : ''}`,
+    ),
 }
 
 /** Every call that needs a seat, bound to one player's game and token. */
