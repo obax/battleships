@@ -229,7 +229,8 @@ npm run check           # Lint, typecheck, and tests
 ```
 
 `npm run test:watch` runs tests in watch mode. `npm run lint:fix` applies
-automatic Biome fixes.
+automatic Biome fixes. GitHub Actions runs the same checks, plus a client build,
+on every pull request.
 
 Update and extend the existing tests for the multiplayer rules. Focus on
 turn rotation, targeting, shared damage, elimination, player limits, and
