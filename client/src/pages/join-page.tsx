@@ -2,13 +2,21 @@ import type { InviteResponse } from '@battleships/shared/api'
 import { type FormEvent, useEffect, useState } from 'react'
 import ship from '../assets/ship.webp'
 import { AlectoLogo } from '../components/alecto-logo'
+import { EmailField } from '../components/email-field'
 import { Backdrop } from '../components/grid-lines'
 import { NameField } from '../components/name-field'
 import { Button, Heading, Notice, Page } from '../components/ui'
 import { api } from '../lib/api'
 import { MODE_LABELS } from '../lib/format'
 import { navigate } from '../lib/router'
-import { recallName, recallSeat, rememberName, rememberSeat } from '../lib/seat'
+import {
+  recallEmail,
+  recallName,
+  recallSeat,
+  rememberEmail,
+  rememberName,
+  rememberSeat,
+} from '../lib/seat'
 
 const HEADINGS: Record<InviteResponse['status'], string> = {
   open: 'Come aboard',
@@ -20,6 +28,7 @@ const HEADINGS: Record<InviteResponse['status'], string> = {
 export function JoinPage({ id }: { id: string }) {
   const [invite, setInvite] = useState<InviteResponse | null>(null)
   const [name, setName] = useState(recallName)
+  const [email, setEmail] = useState(recallEmail)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const existingSeat = recallSeat(id)
@@ -32,8 +41,9 @@ export function JoinPage({ id }: { id: string }) {
     event.preventDefault()
     setBusy(true)
     try {
-      const seat = await api.join(id, name)
+      const seat = await api.join(id, { name, email: email || undefined })
       rememberName(name)
+      rememberEmail(email, seat.token)
       rememberSeat(seat.id, seat.path)
       navigate(seat.path)
     } catch (err) {
@@ -66,6 +76,7 @@ export function JoinPage({ id }: { id: string }) {
       {invite?.status === 'open' ? (
         <form onSubmit={join} className="flex flex-1 flex-col gap-4">
           <NameField value={name} onChange={setName} />
+          <EmailField value={email} onChange={setEmail} />
           <Button
             type="submit"
             variant={existingSeat ? 'secondary' : 'primary'}

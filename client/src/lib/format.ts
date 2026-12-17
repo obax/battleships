@@ -13,14 +13,19 @@ export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
-export const MODE_LABELS: Record<GameMode, { name: string; detail: string }> = {
+export const MODE_LABELS: Record<
+  GameMode,
+  { name: string; detail: string; short: string }
+> = {
   quick: {
     name: 'Quick',
     detail: '8×8 sea, three ships each.',
+    short: '8×8, three ships',
   },
   classic: {
     name: 'Classic',
     detail: '10×10 sea, all five ships. A longer game.',
+    short: '10×10, five ships',
   },
 }
 

@@ -6,18 +6,27 @@ import {
 import { type FormEvent, useState } from 'react'
 import ship from '../assets/ship.webp'
 import { AlectoLogo } from '../components/alecto-logo'
+import { EmailField } from '../components/email-field'
 import { Backdrop } from '../components/grid-lines'
+import { Link } from '../components/link'
 import { NameField } from '../components/name-field'
 import { Button, Heading, Notice, Page } from '../components/ui'
 import { api } from '../lib/api'
 import { MODE_LABELS } from '../lib/format'
 import { isBreakTime, lunchVerdict } from '../lib/lunch'
 import { navigate } from '../lib/router'
-import { recallName, rememberName, rememberSeat } from '../lib/seat'
+import {
+  recallEmail,
+  recallName,
+  rememberEmail,
+  rememberName,
+  rememberSeat,
+} from '../lib/seat'
 
 export function Lobby() {
   const [openedAt] = useState(() => new Date())
   const [name, setName] = useState(recallName)
+  const [email, setEmail] = useState(recallEmail)
   const [mode, setMode] = useState<GameMode>('quick')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,8 +47,10 @@ export function Lobby() {
       const seat = await api.createGame({
         name,
         mode,
+        email: email || undefined,
       })
       rememberName(name)
+      rememberEmail(email, seat.token)
       rememberSeat(seat.id, seat.path)
       navigate(seat.path)
     })
@@ -50,7 +61,10 @@ export function Lobby() {
       const host = await api.createGame({ name: 'Player 1', mode })
       const params = new URLSearchParams({ p: host.token })
       for (let i = 2; i <= players; i++) {
-        params.append('p', (await api.join(host.id, `Player ${i}`)).token)
+        params.append(
+          'p',
+          (await api.join(host.id, { name: `Player ${i}` })).token,
+        )
       }
       navigate(`/dev/${host.id}?${params}`)
     })
@@ -58,7 +72,10 @@ export function Lobby() {
   return (
     <Page>
       <Backdrop />
-      <AlectoLogo />
+      <div className="flex items-center justify-between">
+        <AlectoLogo />
+        <Link to="/leaderboard">Leaderboard</Link>
+      </div>
       <img src={ship} alt="" className="mx-auto -my-5 w-44" />
       <Heading className="text-6xl">Battleships</Heading>
       <p className="text-lg">
@@ -68,7 +85,8 @@ export function Lobby() {
       <p className="text-accent-strong">{lunchVerdict(openedAt)}</p>
       <form onSubmit={create} className="flex flex-1 flex-col gap-4">
         <NameField value={name} onChange={setName} />
-        <fieldset className="flex flex-col gap-3">
+        <EmailField value={email} onChange={setEmail} />
+        <fieldset className="grid grid-cols-2 gap-2">
           <legend className="mb-2 font-medium">Mode</legend>
           {(Object.keys(GAME_MODES) as GameMode[]).map((m) => (
             <label
@@ -86,7 +104,7 @@ export function Lobby() {
               <span className="block text-xl font-medium">
                 {MODE_LABELS[m].name}
               </span>
-              {MODE_LABELS[m].detail}
+              {MODE_LABELS[m].short}
             </label>
           ))}
         </fieldset>

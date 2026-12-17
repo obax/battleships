@@ -78,6 +78,7 @@ the game fun.
 - Secret backing for knocked-out players, then a ranked table with awards.
 - Server-controlled state, with views that keep intact fleets, tokens and
   picks secret.
+- An optional email that counts a player's games towards a shared leaderboard.
 - SQLite persistence, wins across a series, and rematches.
 
 ## Repository Layout
@@ -198,19 +199,20 @@ Add dependencies to the relevant workspace, for example
 
 ## API Endpoints
 
-| Method | Path                     | Body                    | Behaviour                                                       |
-| ------ | ------------------------ | ----------------------- | --------------------------------------------------------------- |
-| POST   | `/api/games`             | `{ name, mode }`        | Creates a game and returns the host's private seat              |
-| GET    | `/api/games/:id/invite`  | None                    | Names, mode, and whether seats are open. No token needed        |
-| POST   | `/api/games/:id/join`    | `{ name }`              | Takes a seat and returns it. No token needed                    |
-| GET    | `/api/games/:id`         | None                    | Returns the caller's view                                       |
-| POST   | `/api/games/:id/place`   | `{ placements: [...] }` | Confirms the caller's fleet                                     |
-| POST   | `/api/games/:id/remove`  | `{ player }`            | Host only: frees the seat of someone still placing ships        |
-| POST   | `/api/games/:id/start`   | None                    | Host only: seals the line-up and starts                         |
-| POST   | `/api/games/:id/fire`    | `{ target, row, col }`  | Fires at one rival's board                                      |
-| POST   | `/api/games/:id/skip`    | None                    | Ends the current player's turn once they have been idle for 30s |
-| POST   | `/api/games/:id/back`    | `{ player }`            | Knocked-out players only: backs a survivor                      |
-| POST   | `/api/games/:id/rematch` | None                    | Opens the next game in the series, or takes a seat in it        |
+| Method | Path                     | Body                     | Behaviour                                                       |
+| ------ | ------------------------ | ------------------------ | --------------------------------------------------------------- |
+| POST   | `/api/games`             | `{ name, mode, email? }` | Creates a game and returns the host's private seat              |
+| GET    | `/api/games/:id/invite`  | None                     | Names, mode, and whether seats are open. No token needed        |
+| POST   | `/api/games/:id/join`    | `{ name, email? }`       | Takes a seat and returns it. No token needed                    |
+| GET    | `/api/games/:id`         | None                     | Returns the caller's view                                       |
+| POST   | `/api/games/:id/place`   | `{ placements: [...] }`  | Confirms the caller's fleet                                     |
+| POST   | `/api/games/:id/remove`  | `{ player }`             | Host only: frees the seat of someone still placing ships        |
+| POST   | `/api/games/:id/start`   | None                     | Host only: seals the line-up and starts                         |
+| POST   | `/api/games/:id/fire`    | `{ target, row, col }`   | Fires at one rival's board                                      |
+| POST   | `/api/games/:id/skip`    | None                     | Ends the current player's turn once they have been idle for 30s |
+| POST   | `/api/games/:id/back`    | `{ player }`             | Knocked-out players only: backs a survivor                      |
+| POST   | `/api/games/:id/rematch` | None                     | Opens the next game in the series, or takes a seat in it        |
+| GET    | `/api/leaderboard`       | None                     | Everyone who has played with an email. No token needed          |
 
 Every other call requires `?p=<token>`. The invite link is `/g/:id`, and a
 private seat is `/g/:id?p=<token>`. API errors have the shape

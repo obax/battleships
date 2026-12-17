@@ -9,8 +9,13 @@ import type {
   Standing,
 } from './types'
 
-export interface CreateGameRequest {
+export interface JoinRequest {
   name: string
+  /** Optional: counts this player's games towards the leaderboard. */
+  email?: string
+}
+
+export interface CreateGameRequest extends JoinRequest {
   mode: GameMode
 }
 
@@ -27,6 +32,16 @@ export interface InviteResponse {
   mode: GameMode
   players: string[]
   status: 'open' | 'full' | 'started'
+}
+
+/** One captain's record. Never carries the email behind it. */
+export interface LeaderboardEntry {
+  rank: number
+  name: string
+  games: number
+  wins: number
+  points: number
+  you: boolean
 }
 
 export interface FireRequest extends Coord {

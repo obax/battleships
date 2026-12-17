@@ -27,6 +27,13 @@ A tongue-in-cheek Battleships for the engineers at Alecto, a legal tech firm, to
 - **Everyone is ranked.** The last captain floating is first. The rest are ranked on points (hit 1, sinking 3, backed sinking 2), so the first player out can still finish second.
 - **Everyone gets an award**, and last place shoots first in the rematch.
 
+## Leaderboard
+
+- **An email is optional, and only for the leaderboard.** Leave it empty and you play off the record. It links your games across devices and nicknames without accounts or passwords.
+- **One shared board.** Wins first, then points, because this is for one team.
+- **Emails are never shown** and are stored only as a keyed hash. Your name and record change only when a game finishes, not when someone types your address.
+- **SQLite for now.** It needs no setup, but it lives on one server's disk. A leaderboard people care about would likely need a more persistent store, such as Postgres, with backups.
+
 ## Look and feel
 
 - **It looks like Alecto's website.** The sea is the grid from its "How it works" section, with the same crosses and travelling purple pulse. The pulse stops while you aim.
@@ -44,4 +51,6 @@ A tongue-in-cheek Battleships for the engineers at Alecto, a legal tech firm, to
 
 - If the host leaves before pressing Start, the others need a new game.
 - A private link is the only key to a seat. Anyone you send it to can play as you, so share the invite link instead.
+- Emails are not checked, so someone could play under a colleague's address. Work sign-in would fix that.
+- The key for hashing emails sits in the same database, so a leaked copy could be used to test guessed addresses. It should move to a secret store along with Postgres.
 - Screens refresh once a second rather than instantly.
